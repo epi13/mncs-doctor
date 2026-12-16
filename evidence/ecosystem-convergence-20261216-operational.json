@@ -1,0 +1,253 @@
+{
+  "schema_version": "mncs.doctor.ecosystem-operational-evidence/1",
+  "identity": "doctor-ecosystem-convergence-20261216",
+  "campaign_identity": "cmp_ecosystem_convergence_20261214",
+  "work_intent_id": "int_06839eff31521ee1",
+  "environment_session_id": "ses_de090efc8b86d6df",
+  "environment_id": "renv_80115d1c6735cf3a",
+  "scope_grant": "scope_9016eb4f4f95824d",
+  "claims": [
+    "claim:mncs-doctor:worktree:d3f33bf21e3b",
+    "claim:mncs-doctor:worktree:78599c43481a",
+    "claim:mncs-doctor:worktree:a2f4e693c806",
+    "claim:mncs-doctor:worktree:0348d2b1082d"
+  ],
+  "repository": "mncs-doctor",
+  "branch": "campaign/ecosystem-convergence-20261216-doctor-ci",
+  "base_revision": "2e3655c1d602c135a94f5d4da4757887689f9c37",
+  "dependency_revisions": [
+    {
+      "repository": "mncs-language",
+      "revision": "99077372dcec92e072b3cc515bb274336cd58cd2",
+      "reason": "Cargo.lock pins the compiler, syntax, model, embed, and codegen crates at this revision; its workspace declares Rust 1.96 as the minimum."
+    }
+  ],
+  "repair": {
+    "ci_failure": {
+      "workflow_run": "42330300200",
+      "job": "128275057629",
+      "failing_command": "cargo clippy --all-targets -- -D warnings",
+      "configured_rust": "1.85",
+      "required_rust": "1.96",
+      "cause": "The locked mncs-language dependency graph requires Rust 1.96, so CI's pinned 1.85 toolchain cannot compile it. The failure occurs before lint evaluation."
+    },
+    "changes": [
+      "Set the package rust-version and CI toolchain to the locked dependency minimum, Rust 1.96.",
+      "Load Doctor discovery parity calls from the frozen family artifact because discovery.mncs imports mncs.std.text_scan.v1 and standalone Artifact::from_source has no module resolver.",
+      "Use the existing family artifact helper for the version parity session as well.",
+      "Raise the declared bounded Doctor test timeout from 360 to 1800 seconds after the complete suite exceeded the old limit under concurrent compiler load.",
+      "Use eager Option::unwrap_or for the build failure message to satisfy current Clippy.",
+      "Fix the remaining project-owned Rust 1.96 Clippy findings in discovery, language inventory, remediation tests, toolchain probing, verification, and architecture validation.",
+      "Group architecture claim and capability facts into named records to keep the policy boundary explicit without high-arity functions.",
+      "Keep the generated binding file unchanged; scope only redundant_closure, needless_question_mark, and deref_addrof allowances to its generated module because the pinned upstream generator emits those mechanical forms.",
+      "Build the exact mncs-language CLI revision pinned by Cargo.lock in CI and set MNCS_CLI before tests, so the health integration tests use a real, revision-bound provider on clean runners.",
+      "Capture the pinned MNCS CLI help from both stdout and stderr before checking for the Rust language verb; the CLI build passed but the initial identity check searched the wrong stream."
+    ],
+    "standalone_import_reproduction": {
+      "result": "FAIL",
+      "diagnostic": "MNE173: imported module 'mncs.std.text_scan.v1' is unavailable to the resolver",
+      "source": "mncs/doctor/discovery.mncs",
+      "pinned_api": "mncs_embed::Artifact::from_source",
+      "expected_under_current_api": true,
+      "scope": "The standalone API fails to resolve this cross-module import; the frozen family artifact path is the existing supported route and passes the Doctor parity suite."
+    },
+    "ci_failure_after_clippy_repair": {
+      "workflow_run": "49740159099",
+      "job": "153226673581",
+      "failing_command": "cargo test",
+      "result": "FAIL (after Clippy repair)",
+      "failed_tests": [
+        "changed_discovery_options_invalidate_the_incremental_cache",
+        "deleted_cached_source_is_removed_by_topology_refresh",
+        "healthy_repo_reports_two_files",
+        "production_discovery_uses_native_symlink_path_policy",
+        "renamed_cached_source_is_replaced_without_a_full_byte_scan",
+        "production_discovery_classifies_raw_names_with_native_policy",
+        "unreported_new_source_invalidates_topology_without_rescanning_reused_sources",
+        "unreported_source_mutation_invalidates_incremental_inventory"
+      ],
+      "cause": "The clean GitHub runner had neither an accepted Rust language CLI nor the family validator on PATH. Doctor correctly reported unavailable toolchain capability as a finding (exit code 1), while eight CLI integration tests assert a successful healthy-fixture exit.",
+      "host_difference": "The development host has the Python family validator at /home/epi13/.local/bin/mncs, so its test environment masked the missing-provider condition; the local test suite passed, but that did not reproduce the clean runner.",
+      "repair": "CI derives the mncs-language commit from the locked mncs-embed source in Cargo.lock, fetches that exact commit, builds mncs-cli, verifies the language verb, and exports the resulting binary through MNCS_CLI before cargo test."
+    },
+    "ci_failure_after_locked_cli_build": {
+      "workflow_run": "49742078984",
+      "job": "153232886473",
+      "failing_command": "locked CLI help identity check in the new CI setup step",
+      "result": "FAIL (build passed; test step skipped)",
+      "cause": "The pinned mncs-language CLI built successfully and printed source-study in its help output, but the workflow grep read stdout only while this CLI emits help on stderr.",
+      "repair": "Capture --help output with stderr redirected to stdout, then inspect the captured text."
+    }
+  },
+  "toolchain": {
+    "host_rustc": {
+      "version": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Fedora 1.99.1-2.fc44)",
+      "commit_hash": "58cf8f9c35b355199727627d07ae34a4e2846d67",
+      "binary_sha256": "c4c74a89c2187582c8e774da3f00e403f497b5aa9a6f1369b1bc6c089762bf62"
+    },
+    "host_cargo": {
+      "version": "cargo 1.99.1 (5f94df478 2026-08-27) (Fedora 1.99.1-2.fc44)",
+      "binary_sha256": "c3c091d6338947cc6119e446893cf6fd62676cc5209c27b8df0ddb08ea86d3c3"
+    },
+    "ci_target_toolchain": "1.96",
+    "ci_target_verification": "Run 49742078984: format and Clippy passed; the exact Cargo.lock-pinned mncs-language CLI built successfully. Its help identity step searched stdout while the binary writes help to stderr, so tests were skipped. Workflow now captures both streams; fresh CI pending."
+  },
+  "verification": [
+    {
+      "command": "cargo fmt --check",
+      "result": "PASS"
+    },
+    {
+      "command": "cargo metadata --offline --no-deps",
+      "result": "PASS"
+    },
+    {
+      "command": "CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/home/epi13/Documents/Projects/mncs-doctor/target cargo test --locked --offline -- --test-threads=2",
+      "result": "PASS",
+      "counts": {
+        "library": 104,
+        "doctor": 19,
+        "fix": 6,
+        "health_epoch": 17,
+        "migration": 5,
+        "mncs_filesystem": 1,
+        "mncs_parity": 21,
+        "remediate": 9,
+        "remediation_policy": 3,
+        "stdlib": 5,
+        "total": 190,
+        "failed": 0
+      },
+      "details": "All 190 tests passed after correcting the standalone parity fixture. This full local run preceded the later Clippy-only refactors; the fresh PR CI run will execute the full suite against the final commit."
+    },
+    {
+      "command": "CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/home/epi13/Documents/Projects/mncs-doctor/target cargo test --locked --offline --test mncs_parity transport_mismatches_refuse_fail_closed",
+      "result": "PASS",
+      "counts": {
+        "passed": 1,
+        "failed": 0
+      }
+    },
+    {
+      "command": "cargo clippy --locked --all-targets -- -D warnings on host Rust 1.99.1",
+      "result": "FAIL (historical, before the lint repair)",
+      "details": "Rust 1.99 reported generated-binding style lints plus project-owned findings before the targeted cleanup. The generated source was not hand-edited."
+    },
+    {
+      "command": "Initial full locked offline test run before correcting the parity helper",
+      "result": "FAIL",
+      "counts": {
+        "passed": 172,
+        "failed": 1
+      },
+      "details": "transport_mismatches_refuse_fail_closed compiled discovery.mncs as an isolated source module. The test was corrected to use the already available frozen Doctor family artifact; the targeted test and full rerun both pass."
+    },
+    {
+      "command": "CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/home/epi13/Documents/Projects/mncs-doctor/target cargo clippy --locked --all-targets -- -D warnings on host Rust 1.99.1 after the targeted repair",
+      "result": "PASS",
+      "details": "The all-target Clippy gate passes locally. Generated binding output remains unchanged; only its module declaration carries three narrowly scoped generated-code lint exceptions."
+    },
+    {
+      "command": "GitHub Actions run 49737773242, pinned Rust 1.96, cargo clippy --all-targets -- -D warnings",
+      "result": "FAIL (first attempt; repair pushed separately)",
+      "run_url": "https://github.com/epi13/mncs-doctor/actions/runs/49737773242",
+      "diagnostics": {
+        "total": 287,
+        "generated_binding": 273,
+        "doctor_owned": 14
+      },
+      "details": "The test step was skipped. Generated findings were needless_question_mark, redundant_closure, and deref_addrof; Doctor-owned findings were fixed in the follow-up change. A fresh PR CI run is required."
+    },
+    {
+      "command": "GitHub Actions run 49740159099, pinned Rust 1.96 full suite",
+      "result": "FAIL (workflow environment defect identified)",
+      "run_url": "https://github.com/epi13/mncs-doctor/actions/runs/49740159099",
+      "counts": {
+        "doctor_integration_tests_failed": 8,
+        "doctor_integration_tests_passed": 11
+      },
+      "details": "The tests failed because the fresh runner had no accepted Rust language CLI or family CLI; the toolchain health finding made otherwise healthy fixtures exit 1. The follow-up CI step builds the exact mncs-language revision referenced by Cargo.lock and supplies it as MNCS_CLI."
+    },
+    {
+      "command": "GitHub Actions run 49742078984, pinned Rust 1.96 dependency bootstrap",
+      "result": "FAIL (CLI build passed; identity check stream defect identified)",
+      "run_url": "https://github.com/epi13/mncs-doctor/actions/runs/49742078984",
+      "details": "Cargo.lock-derived revision 99077372dcec92e072b3cc515bb274336cd58cd2 was fetched and mncs-cli built. The source-study verb appeared in combined output; help was emitted on stderr and the stdout-only grep failed. Follow-up captures both streams."
+    }
+  ],
+  "generation_4_observation": {
+    "classification": "exploratory production-family evidence; not formal generation acceptance",
+    "source_revision": "2e3655c1d602c135a94f5d4da4757887689f9c37",
+    "language_revision": "99077372dcec92e072b3cc515bb274336cd58cd2",
+    "observed": [
+      "The locked Language dependency chain for compiler, syntax, model, codegen, and embed built locally and executed the Doctor's 21 parity tests through the frozen family artifact.",
+      "The parity harness exposed that standalone source embedding does not resolve cross-module imports; callers must supply the frozen family artifact for this production module graph.",
+      "One compiler Cargo build job and two test threads completed the full 190-test Doctor suite while the separate mncs-vm fixed-point workload remained active."
+    ],
+    "limitations": [
+      "No Generation 4 acceptance identity or fixed-point evidence was changed or claimed.",
+      "Host Rust was 1.99.1; exact Rust 1.96 CI remains pending.",
+      "No compiler throughput, deterministic rebuild comparison, or per-stage source-family count was measured by this Doctor test workload."
+    ],
+    "generated_binding_follow_up": {
+      "owner": "mncs-language",
+      "pinned_revision": "99077372dcec92e072b3cc515bb274336cd58cd2",
+      "finding": "scripts/generate_host_bindings.py emits code that triggers repetitive Clippy style findings on Rust 1.96: redundant closures, needless question marks, and dereference-address expressions.",
+      "disposition": "No generator or compiler source was changed in this concurrent Doctor repair. Doctor scopes those three exceptions to the generated module; route the generator cleanup to Language through the existing pressure/obligation channel."
+    }
+  },
+  "resource_observation": {
+    "sampled_at": "2026-12-16T06:43:03Z",
+    "online_cpus": 8,
+    "process_count": 437,
+    "memory_available_bytes": 13126373376,
+    "swap_total_bytes": 8589930496,
+    "swap_free_bytes": 61440,
+    "doctor_target_free_bytes": 89221492736,
+    "active_compiler_workload": {
+      "pid": 2207261,
+      "process": "mncs-vm batch compiler-succession fixed-point",
+      "cpu_percent": 99.3,
+      "rss_bytes": 1566502912,
+      "threads": 1,
+      "file_descriptors": 3,
+      "preserved": true
+    },
+    "doctor_test_limits": {
+      "cargo_build_jobs": 1,
+      "test_threads": 2,
+      "target_directory": "/home/epi13/Documents/Projects/mncs-doctor/target"
+    }
+  },
+  "file_sha256_before_commit": {
+    "Cargo.toml": "8a405caeb4ac99b1b2911b893d92f2254550fe2b8c3cea61b6e1626fb886ec60",
+    ".github/workflows/ci.yml": "0de3fba415619fac3015752e3a4e9d9a0a00f2a966b3a1f08663fb7c4c915ee0",
+    "build.rs": "9601fb179c1c7571444d0ae53b03a9843ce67f97f42ab658e1ef4727e132b4b8",
+    "tests/mncs_parity.rs": "37f67ee5e3bfb1e37476666bb23c619b77c17b26117e758c78149737573e2b8e",
+    ".mncs/project.json": "4da3fbefb41dc8f92bff3e50195a19dc326933a048b00de5bea31da274944121"
+  },
+  "publication": {
+    "status": "PR #1 remains open. Format, Clippy, and pinned CLI build passed; run 49742078984 failed in the CLI help identity check before tests. The workflow now captures stderr; another CI run is required.",
+    "pr_ci": "Run 49742078984: format PASS, Clippy PASS, locked language CLI build PASS, CLI identity grep FAIL because help text is emitted on stderr, tests skipped. Stream-capture repair is on the branch; rerun pending.",
+    "remote_integration": "UNKNOWN"
+  },
+  "observed_at_after_clippy_repair": "2026-12-16T07:01:35Z",
+  "file_sha256_after_clippy_repair_before_commit_2": {
+    "Cargo.toml": "8a405caeb4ac99b1b2911b893d92f2254550fe2b8c3cea61b6e1626fb886ec60",
+    ".github/workflows/ci.yml": "0de3fba415619fac3015752e3a4e9d9a0a00f2a966b3a1f08663fb7c4c915ee0",
+    "build.rs": "9601fb179c1c7571444d0ae53b03a9843ce67f97f42ab658e1ef4727e132b4b8",
+    "tests/mncs_parity.rs": "731e3e2ac3d43131a4e5890e80fe4d1ed0de3df42941e5015877a959cdb39ca4",
+    ".mncs/project.json": "4da3fbefb41dc8f92bff3e50195a19dc326933a048b00de5bea31da274944121",
+    "src/architecture_knowledge.rs": "97bde58b18b72d79bda53a94a91fcfefe6241cf972927f6d8019d1267c804633",
+    "src/discovery.rs": "aadd6bc692d13dee5fe44ee980fb6946e03833bf4b03157eaa2a370255888937",
+    "src/language_knowledge.rs": "910bb0a7a6d7dd6e79d51ff3333abe95ff7c4fa10c7ef9b6419efc21cb762b7b",
+    "src/mncs_runtime.rs": "6e94e599191321bc5c0e15a837fabd8469fc3d40cbc5d9e223bf37cb5b3188a5",
+    "src/remediate.rs": "22714cb95d99e160b9d859aa01f5a487a085eb05ca26a77c0536aa1f0600a2cd",
+    "src/toolchain.rs": "7b9a9992cab5eb95df3e1b97b47c9a582aba316aebf89511b7c8c6087a43d04b",
+    "src/verify.rs": "bd3a6fc644b7e716f089a7340256334deba57ee36f63bc338e7abaca43a30456"
+  },
+  "observed_at_after_cli_stream_repair": "2026-12-16T07:23:07Z",
+  "file_sha256_before_stream_fix_commit": {
+    ".github/workflows/ci.yml": "55c68c6c33614db059565f05ef1791973164ec95a32f6cb3a23543cc74a2d919"
+  }
+}

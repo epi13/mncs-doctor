@@ -19,6 +19,8 @@ use thiserror::Error;
 
 use crate::mncs_runtime::ScanSummary;
 
+type ScannerPolicy<'a> = dyn Fn(&[u8]) -> Result<ScanSummary, String> + 'a;
+
 /// Marker files that identify an MNCS workspace root (first hit wins, in
 /// walk-up order from the start directory).
 const ROOT_MARKERS: &[&str] = &["mncs-forge.toml", "mncs-workspace.toml", ".mncs-forge"];
@@ -512,7 +514,7 @@ fn discover_with_policy_impl(
     directory_policy: &dyn Fn(DirectoryFacts) -> Result<DirectoryDecision, String>,
     file_policy: &dyn Fn(FileFacts) -> Result<FileClass, String>,
     symlink_policy: &dyn Fn(SymlinkFacts) -> Result<SymlinkDecision, String>,
-    scanner_policy: Option<&dyn Fn(&[u8]) -> Result<ScanSummary, String>>,
+    scanner_policy: Option<&ScannerPolicy<'_>>,
 ) -> Result<Inventory, DiscoveryError> {
     let topology = discover_topology_with_policy(
         root,
@@ -869,14 +871,14 @@ fn metadata_identity(metadata: &fs::Metadata) -> String {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        return format!(
+        format!(
             "{}:{}:{}:{}:{}",
             metadata.dev(),
             metadata.ino(),
             metadata.len(),
             metadata.ctime(),
             metadata.ctime_nsec()
-        );
+        )
     }
     #[cfg(not(unix))]
     {

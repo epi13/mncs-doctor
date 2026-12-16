@@ -36,6 +36,14 @@ use crate::version::{
 };
 
 #[allow(non_camel_case_types, non_snake_case)]
+// The upstream host-binding generator emits these mechanical forms. Keep the
+// lint exceptions on this generated module so handwritten Doctor code remains
+// covered by the repository's full Clippy gate.
+#[allow(
+    clippy::deref_addrof,
+    clippy::needless_question_mark,
+    clippy::redundant_closure
+)]
 #[path = "generated/doctor_version.rs"]
 pub(crate) mod doctor_version;
 
@@ -186,6 +194,26 @@ pub(crate) struct ArchitectureCapability {
     pub canonical_path: Option<String>,
     pub shadow_path: Option<String>,
     pub retirement_state: Option<String>,
+}
+
+pub(crate) struct ArchitectureClaimsHeaderFacts<'a> {
+    pub schema: Option<&'a str>,
+    pub architecture_claim: Option<&'a str>,
+    pub model_identity: Option<&'a str>,
+    pub language_claim: Option<&'a str>,
+    pub language_identity: Option<&'a str>,
+    pub profile_claim: Option<&'a str>,
+    pub language_profile: Option<&'a str>,
+}
+
+pub(crate) struct ArchitectureCapabilityFacts<'a> {
+    pub id: Option<&'a str>,
+    pub canonical_path: Option<&'a str>,
+    pub shadow_path: Option<&'a str>,
+    pub shadow_state: Option<&'a str>,
+    pub model_capabilities: &'a [ArchitectureCapability],
+    pub root_available: bool,
+    pub canonical_path_exists: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -354,24 +382,18 @@ impl DoctorMncsRuntime {
     /// through the native Doctor policy.
     pub(crate) fn architecture_claims_header(
         &self,
-        schema: Option<&str>,
-        architecture_claim: Option<&str>,
-        model_identity: Option<&str>,
-        language_claim: Option<&str>,
-        language_identity: Option<&str>,
-        profile_claim: Option<&str>,
-        language_profile: Option<&str>,
+        facts: ArchitectureClaimsHeaderFacts<'_>,
     ) -> Result<ArchitectureHeaderDecision, RuntimeError> {
         let decision = doctor_version::check_claims_header(
             &self.session,
             doctor_version::ClaimsHeaderInput {
-                schema: native_text64(schema),
-                architecture_claim: native_text128(architecture_claim),
-                model_identity: native_text128(model_identity),
-                language_claim: native_text128(language_claim),
-                language_identity: native_text128(language_identity),
-                profile_claim: native_text128(profile_claim),
-                language_profile: native_text128(language_profile),
+                schema: native_text64(facts.schema),
+                architecture_claim: native_text128(facts.architecture_claim),
+                model_identity: native_text128(facts.model_identity),
+                language_claim: native_text128(facts.language_claim),
+                language_identity: native_text128(facts.language_identity),
+                profile_claim: native_text128(facts.profile_claim),
+                language_profile: native_text128(facts.language_profile),
             },
             mncs_embed::CallOptions::budgeted(POLICY_STEP_BUDGET),
         )
@@ -389,24 +411,19 @@ impl DoctorMncsRuntime {
     /// Validate one project capability claim against bounded model facts.
     pub(crate) fn architecture_capability(
         &self,
-        id: Option<&str>,
-        canonical_path: Option<&str>,
-        shadow_path: Option<&str>,
-        shadow_state: Option<&str>,
-        model_capabilities: &[ArchitectureCapability],
-        root_available: bool,
-        canonical_path_exists: bool,
+        facts: ArchitectureCapabilityFacts<'_>,
     ) -> Result<ArchitectureCapabilityDecision, RuntimeError> {
-        if model_capabilities.len() > 64 {
+        if facts.model_capabilities.len() > 64 {
             return Err(RuntimeError::new(
                 "mncs_value_contract",
                 format!(
                     "architecture policy accepts at most 64 model capabilities, got {}",
-                    model_capabilities.len()
+                    facts.model_capabilities.len()
                 ),
             ));
         }
-        let model_capabilities = model_capabilities
+        let model_capabilities = facts
+            .model_capabilities
             .iter()
             .map(|item| doctor_version::ModelCapability {
                 id: native_text64(item.id.as_deref()),
@@ -418,13 +435,13 @@ impl DoctorMncsRuntime {
         let decision = doctor_version::check_capability(
             &self.session,
             doctor_version::CapabilityInput {
-                claim_id: native_text64(id),
-                claim_canonical_path: native_text64(canonical_path),
-                claim_shadow_path: native_text64(shadow_path),
-                claim_shadow_state: native_text64(shadow_state),
+                claim_id: native_text64(facts.id),
+                claim_canonical_path: native_text64(facts.canonical_path),
+                claim_shadow_path: native_text64(facts.shadow_path),
+                claim_shadow_state: native_text64(facts.shadow_state),
                 model_capabilities,
-                root_available,
-                canonical_path_exists,
+                root_available: facts.root_available,
+                canonical_path_exists: facts.canonical_path_exists,
             },
             mncs_embed::CallOptions::budgeted(POLICY_STEP_BUDGET),
         )
@@ -1540,6 +1557,8 @@ fn native_transition_kind(kind: TransitionKind) -> doctor_version::TransitionKin
 mod tests {
     use super::*;
 
+    type NewlineCase<'a> = (&'a [u8], NewlineStyle, u64, u64, u64, usize);
+
     #[test]
     fn runtime_loads_all_modules_and_records_provenance() {
         let runtime = DoctorMncsRuntime::new().expect("production policy runtime");
@@ -1792,7 +1811,7 @@ mod tests {
         // Expectations are literal behavioral contracts, independent of the
         // classifier implementation. Bare CR alone remains `none`; when it
         // accompanies LF or CRLF it contributes to a mixed-style result.
-        let cases: &[(&[u8], NewlineStyle, u64, u64, u64, usize)] = &[
+        let cases: &[NewlineCase<'_>] = &[
             (b"", NewlineStyle::None, 0, 0, 0, 0),
             (b"a\nb", NewlineStyle::Lf, 1, 0, 0, 1),
             (b"a\r\nb", NewlineStyle::Crlf, 0, 1, 0, 1),

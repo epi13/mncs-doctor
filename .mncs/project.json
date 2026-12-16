@@ -426,7 +426,7 @@
             "cargo",
             "test"
           ],
-          "timeout_seconds": 360
+          "timeout_seconds": 1800
         }
       }
     ]

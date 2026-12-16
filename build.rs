@@ -325,7 +325,7 @@ impl HashKernel {
         if output.status != "returned" {
             return Err(format!(
                 "MNCS SHA-256 {function} failed: {}",
-                output.failure_reason.unwrap_or_else(|| output.status)
+                output.failure_reason.unwrap_or(output.status)
             ));
         }
         let mut returned = output.returned;

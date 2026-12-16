@@ -21,6 +21,8 @@ use mncs_doctor::migration::{default_registry, fixture_registry, plan};
 use mncs_doctor::mncs_runtime::{DoctorMncsRuntime, TransactionTargetVerdict};
 use mncs_doctor::version::{classify, LanguageVersion};
 
+type HealthEncodingCase = ((bool, bool, bool), [&'static str; 3]);
+
 fn session_for(source: &str) -> mncs_embed::Session {
     let artifact =
         mncs_embed::Artifact::from_source(source, "mncs-research-bytecode").expect("compile");
@@ -38,13 +40,11 @@ macro_rules! module_session {
 }
 
 fn version_session() -> &'static mncs_embed::Session {
-    static SESSION: OnceLock<mncs_embed::Session> = OnceLock::new();
-    SESSION.get_or_init(|| {
-        let artifact =
-            mncs_embed::Artifact::from_json(include_bytes!("../mncs/doctor/family.backend.json"))
-                .expect("load frozen Doctor family artifact");
-        mncs_embed::Session::open(artifact).expect("open frozen Doctor family artifact")
-    })
+    family_session()
+}
+
+fn discovery_session() -> &'static mncs_embed::Session {
+    family_session()
 }
 module_session!(
     health_session,
@@ -72,12 +72,6 @@ module_session!(
     "../mncs/doctor/scanner.mncs",
     "doctor.scanner.v1"
 );
-module_session!(
-    discovery_session,
-    "../mncs/doctor/discovery.mncs",
-    "doctor.discovery.v1"
-);
-
 fn i64_arg(value: i64) -> String {
     format!("{{\"integer\": {{\"value\": {value}, \"type\": {{\"bits\": 64, \"signed\": true}}}}}}")
 }
@@ -454,7 +448,7 @@ fn parity_health_check_status_with_advisories() {
 fn parity_health_encoding_policy() {
     // This table is independent of the MNCS classifier. The host observations
     // are decoder/scanner facts; policy chooses Error, Warning, or no finding.
-    let cases: &[((bool, bool, bool), [&str; 3])] = &[
+    let cases: &[HealthEncodingCase] = &[
         ((true, false, false), ["Info", "Info", "Info"]),
         ((false, false, false), ["Error", "Info", "Info"]),
         ((true, true, false), ["Info", "Warning", "Info"]),

@@ -48,19 +48,14 @@ pub struct ExternalCheck {
 }
 
 /// Outcome classification produced by Doctor's native process policy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalCheckVerdict {
     Pass,
     Fail,
     TimedOut,
+    #[default]
     Unknown,
-}
-
-impl Default for ExternalCheckVerdict {
-    fn default() -> Self {
-        Self::Unknown
-    }
 }
 
 /// Run an external verification command through Doctor's native process
@@ -281,12 +276,12 @@ fn process_environment_entry(
     let value = value
         .into_string()
         .map_err(|_| "process environment contains a non-UTF-8 value".to_owned())?;
-    if key.is_empty() || key.as_bytes().len() > PROCESS_ENVIRONMENT_KEY_BYTES {
+    if key.is_empty() || key.len() > PROCESS_ENVIRONMENT_KEY_BYTES {
         return Err(format!(
             "process environment key must contain 1 to {PROCESS_ENVIRONMENT_KEY_BYTES} UTF-8 bytes"
         ));
     }
-    if value.as_bytes().len() > PROCESS_ENVIRONMENT_VALUE_BYTES {
+    if value.len() > PROCESS_ENVIRONMENT_VALUE_BYTES {
         return Err(format!(
             "process environment value exceeds the {PROCESS_ENVIRONMENT_VALUE_BYTES}-byte MNCS process limit"
         ));
