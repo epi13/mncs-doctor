@@ -14,4 +14,33 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      - name: Build the locked MNCS language CLI
+        run: |
+          language_revision="$(python3 - <<'PY'
+          import tomllib
+
+          with open("Cargo.lock", "rb") as lock_file:
+              lock = tomllib.load(lock_file)
+          source = next(
+              package["source"]
+              for package in lock["package"]
+              if package["name"] == "mncs-embed"
+              and package.get("source", "").startswith(
+                  "git+https://github.com/epi13/mncs-language?"
+              )
+          )
+          print(source.rsplit("#", 1)[1])
+          PY
+          )"
+          language_root="$RUNNER_TEMP/mncs-language"
+          git init "$language_root"
+          git -C "$language_root" remote add origin https://github.com/epi13/mncs-language.git
+          git -C "$language_root" fetch --depth=1 origin "$language_revision"
+          git -C "$language_root" checkout --detach FETCH_HEAD
+          test "$(git -C "$language_root" rev-parse HEAD)" = "$language_revision"
+          cargo build --locked --manifest-path "$language_root/Cargo.toml" -p mncs-cli
+          language_cli="$language_root/target/debug/mncs"
+          test -x "$language_cli"
+          "$language_cli" --help | grep -q 'source-study'
+          echo "MNCS_CLI=$language_cli" >> "$GITHUB_ENV"
       - run: cargo test

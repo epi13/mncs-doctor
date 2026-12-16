@@ -39,7 +39,8 @@
       "Use eager Option::unwrap_or for the build failure message to satisfy current Clippy.",
       "Fix the remaining project-owned Rust 1.96 Clippy findings in discovery, language inventory, remediation tests, toolchain probing, verification, and architecture validation.",
       "Group architecture claim and capability facts into named records to keep the policy boundary explicit without high-arity functions.",
-      "Keep the generated binding file unchanged; scope only redundant_closure, needless_question_mark, and deref_addrof allowances to its generated module because the pinned upstream generator emits those mechanical forms."
+      "Keep the generated binding file unchanged; scope only redundant_closure, needless_question_mark, and deref_addrof allowances to its generated module because the pinned upstream generator emits those mechanical forms.",
+      "Build the exact mncs-language CLI revision pinned by Cargo.lock in CI and set MNCS_CLI before tests, so the health integration tests use a real, revision-bound provider on clean runners."
     ],
     "standalone_import_reproduction": {
       "result": "FAIL",
@@ -48,6 +49,25 @@
       "pinned_api": "mncs_embed::Artifact::from_source",
       "expected_under_current_api": true,
       "scope": "The standalone API fails to resolve this cross-module import; the frozen family artifact path is the existing supported route and passes the Doctor parity suite."
+    },
+    "ci_failure_after_clippy_repair": {
+      "workflow_run": "49740159099",
+      "job": "153226673581",
+      "failing_command": "cargo test",
+      "result": "FAIL (after Clippy repair)",
+      "failed_tests": [
+        "changed_discovery_options_invalidate_the_incremental_cache",
+        "deleted_cached_source_is_removed_by_topology_refresh",
+        "healthy_repo_reports_two_files",
+        "production_discovery_uses_native_symlink_path_policy",
+        "renamed_cached_source_is_replaced_without_a_full_byte_scan",
+        "production_discovery_classifies_raw_names_with_native_policy",
+        "unreported_new_source_invalidates_topology_without_rescanning_reused_sources",
+        "unreported_source_mutation_invalidates_incremental_inventory"
+      ],
+      "cause": "The clean GitHub runner had neither an accepted Rust language CLI nor the family validator on PATH. Doctor correctly reported unavailable toolchain capability as a finding (exit code 1), while eight CLI integration tests assert a successful healthy-fixture exit.",
+      "host_difference": "The development host has the Python family validator at /home/epi13/.local/bin/mncs, so its test environment masked the missing-provider condition; the local test suite passed, but that did not reproduce the clean runner.",
+      "repair": "CI derives the mncs-language commit from the locked mncs-embed source in Cargo.lock, fetches that exact commit, builds mncs-cli, verifies the language verb, and exports the resulting binary through MNCS_CLI before cargo test."
     }
   },
   "toolchain": {
@@ -61,7 +81,7 @@
       "binary_sha256": "c3c091d6338947cc6119e446893cf6fd62676cc5209c27b8df0ddb08ea86d3c3"
     },
     "ci_target_toolchain": "1.96",
-    "ci_target_verification": "First pinned Rust 1.96 run failed with 287 Clippy diagnostics (run 49737773242); the targeted fixes are on the PR branch and rerun status is pending."
+    "ci_target_verification": "Run 49740159099: fmt and Clippy passed; cargo test exposed eight integration failures because the clean runner lacked both accepted MNCS CLIs. The workflow now builds the Cargo.lock-pinned Rust language CLI before tests; a fresh CI run is required."
   },
   "verification": [
     {
@@ -128,6 +148,16 @@
         "doctor_owned": 14
       },
       "details": "The test step was skipped. Generated findings were needless_question_mark, redundant_closure, and deref_addrof; Doctor-owned findings were fixed in the follow-up change. A fresh PR CI run is required."
+    },
+    {
+      "command": "GitHub Actions run 49740159099, pinned Rust 1.96 full suite",
+      "result": "FAIL (workflow environment defect identified)",
+      "run_url": "https://github.com/epi13/mncs-doctor/actions/runs/49740159099",
+      "counts": {
+        "doctor_integration_tests_failed": 8,
+        "doctor_integration_tests_passed": 11
+      },
+      "details": "The tests failed because the fresh runner had no accepted Rust language CLI or family CLI; the toolchain health finding made otherwise healthy fixtures exit 1. The follow-up CI step builds the exact mncs-language revision referenced by Cargo.lock and supplies it as MNCS_CLI."
     }
   ],
   "generation_4_observation": {
@@ -182,8 +212,8 @@
     ".mncs/project.json": "4da3fbefb41dc8f92bff3e50195a19dc326933a048b00de5bea31da274944121"
   },
   "publication": {
-    "status": "PR open; first CI run failed and the targeted correction is pending push.",
-    "pr_ci": "First required run 49737773242 failed on Clippy; corrected branch revision pending a fresh required run.",
+    "status": "PR #1 remains open. The Rust 1.96 Clippy gate passes; run 49740159099 failed on the missing CI language CLI. The follow-up workflow now builds the locked CLI; merge remains blocked pending a green rerun.",
+    "pr_ci": "Run 49740159099: format PASS, Clippy PASS, tests FAIL because no MNCS CLI provider was installed on the clean runner. Workflow repair is on the branch; fresh CI pending.",
     "remote_integration": "UNKNOWN"
   },
   "observed_at_after_clippy_repair": "2026-12-16T07:01:35Z",
