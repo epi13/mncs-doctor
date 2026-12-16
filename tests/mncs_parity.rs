@@ -38,13 +38,11 @@ macro_rules! module_session {
 }
 
 fn version_session() -> &'static mncs_embed::Session {
-    static SESSION: OnceLock<mncs_embed::Session> = OnceLock::new();
-    SESSION.get_or_init(|| {
-        let artifact =
-            mncs_embed::Artifact::from_json(include_bytes!("../mncs/doctor/family.backend.json"))
-                .expect("load frozen Doctor family artifact");
-        mncs_embed::Session::open(artifact).expect("open frozen Doctor family artifact")
-    })
+    family_session()
+}
+
+fn discovery_session() -> &'static mncs_embed::Session {
+    family_session()
 }
 module_session!(
     health_session,
@@ -72,12 +70,6 @@ module_session!(
     "../mncs/doctor/scanner.mncs",
     "doctor.scanner.v1"
 );
-module_session!(
-    discovery_session,
-    "../mncs/doctor/discovery.mncs",
-    "doctor.discovery.v1"
-);
-
 fn i64_arg(value: i64) -> String {
     format!("{{\"integer\": {{\"value\": {value}, \"type\": {{\"bits\": 64, \"signed\": true}}}}}}")
 }

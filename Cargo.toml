@@ -2,7 +2,7 @@
 name = "mncs-doctor"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.96"
 license = "Apache-2.0"
 repository = "https://github.com/epi13/mncs-doctor"
 description = "MNCS repository diagnostics, automated repair, and version-aware source migration tooling."
