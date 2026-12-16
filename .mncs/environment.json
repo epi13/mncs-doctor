@@ -3,7 +3,15 @@
   "working_checkout": "current",
   "workspace_scope": {
     "kind": "workspace",
-    "repositories": ["mncs-doctor"]
+    "repositories": [
+      "mncs-doctor",
+      "mncs-commons",
+      "mncs-compiler",
+      "mncs-doc",
+      "mncs-language",
+      "mncs-stdlib",
+      "mncs-vm"
+    ]
   },
   "intent": {
     "goal": "Develop and verify Doctor repository diagnostics, health, drift, migration, and validation.",
