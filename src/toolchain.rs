@@ -100,7 +100,7 @@ pub fn probe_toolchain_at(root: Option<&std::path::Path>) -> ToolchainStatus {
     let debug_provider = debug_path
         .as_ref()
         .and_then(|path| probe_path(path, "mncs-debug"));
-    let debug_protocol = debug_path.as_ref().map(|path| probe_debug_protocol(path));
+    let debug_protocol = debug_path.as_ref().map(probe_debug_protocol);
     let actions_provider = std::env::var_os("MNCS_ACTIONS_ROOT")
         .map(PathBuf::from)
         .filter(|path| path.is_dir())

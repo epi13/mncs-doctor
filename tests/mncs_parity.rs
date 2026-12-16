@@ -21,6 +21,8 @@ use mncs_doctor::migration::{default_registry, fixture_registry, plan};
 use mncs_doctor::mncs_runtime::{DoctorMncsRuntime, TransactionTargetVerdict};
 use mncs_doctor::version::{classify, LanguageVersion};
 
+type HealthEncodingCase = ((bool, bool, bool), [&'static str; 3]);
+
 fn session_for(source: &str) -> mncs_embed::Session {
     let artifact =
         mncs_embed::Artifact::from_source(source, "mncs-research-bytecode").expect("compile");
@@ -446,7 +448,7 @@ fn parity_health_check_status_with_advisories() {
 fn parity_health_encoding_policy() {
     // This table is independent of the MNCS classifier. The host observations
     // are decoder/scanner facts; policy chooses Error, Warning, or no finding.
-    let cases: &[((bool, bool, bool), [&str; 3])] = &[
+    let cases: &[HealthEncodingCase] = &[
         ((true, false, false), ["Info", "Info", "Info"]),
         ((false, false, false), ["Error", "Info", "Info"]),
         ((true, true, false), ["Info", "Warning", "Info"]),

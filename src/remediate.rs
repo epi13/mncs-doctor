@@ -522,17 +522,15 @@ mod tests {
     #[test]
     fn stop_reasons_classify_deterministically() {
         let policy = DoctorMncsRuntime::production().unwrap();
-        assert!(
-            escalation_for_stop(&policy, "a", StopReason::Fixpoint, true)
-                .unwrap()
-                .is_none()
-        );
-        let budget = escalation_for_stop(&policy, "a", StopReason::BudgetExhausted, true)
+        assert!(escalation_for_stop(policy, "a", StopReason::Fixpoint, true)
+            .unwrap()
+            .is_none());
+        let budget = escalation_for_stop(policy, "a", StopReason::BudgetExhausted, true)
             .unwrap()
             .unwrap();
         assert_eq!(budget.id, "budget-exhausted:a");
         assert_eq!(budget.severity, Severity::Warning);
-        let conflict = escalation_for_stop(&policy, "a", StopReason::EditConflict, false)
+        let conflict = escalation_for_stop(policy, "a", StopReason::EditConflict, false)
             .unwrap()
             .unwrap();
         assert_eq!(conflict.severity, Severity::Error);

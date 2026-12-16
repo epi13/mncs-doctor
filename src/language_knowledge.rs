@@ -279,7 +279,7 @@ pub fn probe(root: Option<&Path>) -> LanguageKnowledgeStatus {
                 let observed = item
                     .get("inventory_identity")
                     .and_then(|value| value.as_str())
-                    .or_else(|| compiler_inventory_identity.as_deref());
+                    .or(compiler_inventory_identity.as_deref());
                 if compiler_identity == "language-inventory"
                     && observed == compiler_inventory_identity.as_deref()
                 {

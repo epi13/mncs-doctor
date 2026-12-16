@@ -13,7 +13,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::language_knowledge::LanguageKnowledgeStatus;
-use crate::mncs_runtime::{ArchitectureCapability, DoctorMncsRuntime};
+use crate::mncs_runtime::{
+    ArchitectureCapability, ArchitectureCapabilityFacts, ArchitectureClaimsHeaderFacts,
+    DoctorMncsRuntime,
+};
 
 const CLAIMS_SCHEMA: &str = "mncs.doctor.architecture-claims/1";
 
@@ -121,15 +124,17 @@ pub fn probe(
     });
     let claims_state = if let Some(claims) = claims.as_ref() {
         if let Err(error) = validate_claims(
-            project_root.as_deref(),
             claims,
-            &model_capabilities,
-            capabilities.len() > 64,
-            &model_contracts,
-            model_contracts_exceeded,
-            content_identity.as_deref(),
-            language,
-            runtime,
+            ClaimsValidationContext {
+                project_root: project_root.as_deref(),
+                model_capabilities: &model_capabilities,
+                model_capabilities_exceeded: capabilities.len() > 64,
+                model_contracts: &model_contracts,
+                model_contracts_exceeded,
+                model_identity: content_identity.as_deref(),
+                language,
+                runtime,
+            },
             &mut errors,
         ) {
             errors.push(error.to_string());
@@ -188,27 +193,41 @@ fn discover_model(root: Option<&Path>) -> Option<PathBuf> {
         .find(|path| seen.insert(path.clone()) && path.is_file())
 }
 
-fn validate_claims(
-    project_root: Option<&Path>,
-    claims: &serde_json::Value,
-    model_capabilities: &[ArchitectureCapability],
+struct ClaimsValidationContext<'a> {
+    project_root: Option<&'a Path>,
+    model_capabilities: &'a [ArchitectureCapability],
     model_capabilities_exceeded: bool,
-    model_contracts: &[String],
+    model_contracts: &'a [String],
     model_contracts_exceeded: bool,
-    model_identity: Option<&str>,
-    language: Option<&LanguageKnowledgeStatus>,
-    runtime: &DoctorMncsRuntime,
+    model_identity: Option<&'a str>,
+    language: Option<&'a LanguageKnowledgeStatus>,
+    runtime: &'a DoctorMncsRuntime,
+}
+
+fn validate_claims(
+    claims: &serde_json::Value,
+    context: ClaimsValidationContext<'_>,
     errors: &mut Vec<String>,
 ) -> Result<(), crate::mncs_runtime::RuntimeError> {
-    let header = runtime.architecture_claims_header(
-        string_field(claims, "schema_version"),
-        string_field(claims, "architecture_content_identity"),
+    let ClaimsValidationContext {
+        project_root,
+        model_capabilities,
+        model_capabilities_exceeded,
+        model_contracts,
+        model_contracts_exceeded,
         model_identity,
-        string_field(claims, "language_content_identity"),
-        language.and_then(|status| status.content_identity.as_deref()),
-        string_field(claims, "language_profile"),
-        language.and_then(|status| status.current_profile.as_deref()),
-    )?;
+        language,
+        runtime,
+    } = context;
+    let header = runtime.architecture_claims_header(ArchitectureClaimsHeaderFacts {
+        schema: string_field(claims, "schema_version"),
+        architecture_claim: string_field(claims, "architecture_content_identity"),
+        model_identity,
+        language_claim: string_field(claims, "language_content_identity"),
+        language_identity: language.and_then(|status| status.content_identity.as_deref()),
+        profile_claim: string_field(claims, "language_profile"),
+        language_profile: language.and_then(|status| status.current_profile.as_deref()),
+    })?;
     if header.value_too_long {
         errors.push("architecture claims values exceed native policy text bounds".to_owned());
     }
@@ -263,15 +282,15 @@ fn validate_claims(
             let canonical_path_exists = project_root
                 .zip(claim_path)
                 .is_some_and(|(root, path)| root.join(path).exists());
-            let decision = runtime.architecture_capability(
+            let decision = runtime.architecture_capability(ArchitectureCapabilityFacts {
                 id,
-                claim_path,
-                claim_shadow,
-                claim_shadow_state,
+                canonical_path: claim_path,
+                shadow_path: claim_shadow,
+                shadow_state: claim_shadow_state,
                 model_capabilities,
-                project_root.is_some(),
+                root_available: project_root.is_some(),
                 canonical_path_exists,
-            )?;
+            })?;
             if decision.missing_claim_id {
                 errors.push("architecture capability claims require id".to_owned());
                 continue;
