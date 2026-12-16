@@ -40,7 +40,8 @@
       "Fix the remaining project-owned Rust 1.96 Clippy findings in discovery, language inventory, remediation tests, toolchain probing, verification, and architecture validation.",
       "Group architecture claim and capability facts into named records to keep the policy boundary explicit without high-arity functions.",
       "Keep the generated binding file unchanged; scope only redundant_closure, needless_question_mark, and deref_addrof allowances to its generated module because the pinned upstream generator emits those mechanical forms.",
-      "Build the exact mncs-language CLI revision pinned by Cargo.lock in CI and set MNCS_CLI before tests, so the health integration tests use a real, revision-bound provider on clean runners."
+      "Build the exact mncs-language CLI revision pinned by Cargo.lock in CI and set MNCS_CLI before tests, so the health integration tests use a real, revision-bound provider on clean runners.",
+      "Capture the pinned MNCS CLI help from both stdout and stderr before checking for the Rust language verb; the CLI build passed but the initial identity check searched the wrong stream."
     ],
     "standalone_import_reproduction": {
       "result": "FAIL",
@@ -68,6 +69,14 @@
       "cause": "The clean GitHub runner had neither an accepted Rust language CLI nor the family validator on PATH. Doctor correctly reported unavailable toolchain capability as a finding (exit code 1), while eight CLI integration tests assert a successful healthy-fixture exit.",
       "host_difference": "The development host has the Python family validator at /home/epi13/.local/bin/mncs, so its test environment masked the missing-provider condition; the local test suite passed, but that did not reproduce the clean runner.",
       "repair": "CI derives the mncs-language commit from the locked mncs-embed source in Cargo.lock, fetches that exact commit, builds mncs-cli, verifies the language verb, and exports the resulting binary through MNCS_CLI before cargo test."
+    },
+    "ci_failure_after_locked_cli_build": {
+      "workflow_run": "49742078984",
+      "job": "153232886473",
+      "failing_command": "locked CLI help identity check in the new CI setup step",
+      "result": "FAIL (build passed; test step skipped)",
+      "cause": "The pinned mncs-language CLI built successfully and printed source-study in its help output, but the workflow grep read stdout only while this CLI emits help on stderr.",
+      "repair": "Capture --help output with stderr redirected to stdout, then inspect the captured text."
     }
   },
   "toolchain": {
@@ -81,7 +90,7 @@
       "binary_sha256": "c3c091d6338947cc6119e446893cf6fd62676cc5209c27b8df0ddb08ea86d3c3"
     },
     "ci_target_toolchain": "1.96",
-    "ci_target_verification": "Run 49740159099: fmt and Clippy passed; cargo test exposed eight integration failures because the clean runner lacked both accepted MNCS CLIs. The workflow now builds the Cargo.lock-pinned Rust language CLI before tests; a fresh CI run is required."
+    "ci_target_verification": "Run 49742078984: format and Clippy passed; the exact Cargo.lock-pinned mncs-language CLI built successfully. Its help identity step searched stdout while the binary writes help to stderr, so tests were skipped. Workflow now captures both streams; fresh CI pending."
   },
   "verification": [
     {
@@ -158,6 +167,12 @@
         "doctor_integration_tests_passed": 11
       },
       "details": "The tests failed because the fresh runner had no accepted Rust language CLI or family CLI; the toolchain health finding made otherwise healthy fixtures exit 1. The follow-up CI step builds the exact mncs-language revision referenced by Cargo.lock and supplies it as MNCS_CLI."
+    },
+    {
+      "command": "GitHub Actions run 49742078984, pinned Rust 1.96 dependency bootstrap",
+      "result": "FAIL (CLI build passed; identity check stream defect identified)",
+      "run_url": "https://github.com/epi13/mncs-doctor/actions/runs/49742078984",
+      "details": "Cargo.lock-derived revision 99077372dcec92e072b3cc515bb274336cd58cd2 was fetched and mncs-cli built. The source-study verb appeared in combined output; help was emitted on stderr and the stdout-only grep failed. Follow-up captures both streams."
     }
   ],
   "generation_4_observation": {
@@ -212,8 +227,8 @@
     ".mncs/project.json": "4da3fbefb41dc8f92bff3e50195a19dc326933a048b00de5bea31da274944121"
   },
   "publication": {
-    "status": "PR #1 remains open. The Rust 1.96 Clippy gate passes; run 49740159099 failed on the missing CI language CLI. The follow-up workflow now builds the locked CLI; merge remains blocked pending a green rerun.",
-    "pr_ci": "Run 49740159099: format PASS, Clippy PASS, tests FAIL because no MNCS CLI provider was installed on the clean runner. Workflow repair is on the branch; fresh CI pending.",
+    "status": "PR #1 remains open. Format, Clippy, and pinned CLI build passed; run 49742078984 failed in the CLI help identity check before tests. The workflow now captures stderr; another CI run is required.",
+    "pr_ci": "Run 49742078984: format PASS, Clippy PASS, locked language CLI build PASS, CLI identity grep FAIL because help text is emitted on stderr, tests skipped. Stream-capture repair is on the branch; rerun pending.",
     "remote_integration": "UNKNOWN"
   },
   "observed_at_after_clippy_repair": "2026-12-16T07:01:35Z",
@@ -230,5 +245,9 @@
     "src/remediate.rs": "22714cb95d99e160b9d859aa01f5a487a085eb05ca26a77c0536aa1f0600a2cd",
     "src/toolchain.rs": "7b9a9992cab5eb95df3e1b97b47c9a582aba316aebf89511b7c8c6087a43d04b",
     "src/verify.rs": "bd3a6fc644b7e716f089a7340256334deba57ee36f63bc338e7abaca43a30456"
+  },
+  "observed_at_after_cli_stream_repair": "2026-12-16T07:23:07Z",
+  "file_sha256_before_stream_fix_commit": {
+    ".github/workflows/ci.yml": "55c68c6c33614db059565f05ef1791973164ec95a32f6cb3a23543cc74a2d919"
   }
 }

@@ -41,6 +41,7 @@ jobs:
           cargo build --locked --manifest-path "$language_root/Cargo.toml" -p mncs-cli
           language_cli="$language_root/target/debug/mncs"
           test -x "$language_cli"
-          "$language_cli" --help | grep -q 'source-study'
+          language_help="$("$language_cli" --help 2>&1)"
+          printf '%s\n' "$language_help" | grep -q 'source-study'
           echo "MNCS_CLI=$language_cli" >> "$GITHUB_ENV"
       - run: cargo test
