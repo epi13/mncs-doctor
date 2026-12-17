@@ -1,0 +1,21 @@
+{
+  "name": "mncs-doctor-project-development",
+  "working_checkout": "current",
+  "intent": {
+    "goal": "Maintain and verify Doctor diagnostics, health, drift, migration, and validation within the selected repository.",
+    "repositories": ["mncs-doctor"],
+    "protected_repositories": ["mncs-compiler", "mncs-language", "mncs-vm"],
+    "constraints": [
+      "Preserve foreign work and use isolated registered checkouts for development.",
+      "Doctor validates sibling facts without becoming their semantic authority."
+    ]
+  },
+  "workspace_scope": {
+    "kind": "workspace",
+    "repositories": ["mncs-compiler", "mncs-doctor", "mncs-language", "mncs-vm"]
+  },
+  "verification": {"enabled": false},
+  "actions": {"enabled": false},
+  "diagnostics": {"enabled": false},
+  "family": {"enabled": false}
+}

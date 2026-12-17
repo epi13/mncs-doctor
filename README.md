@@ -5,6 +5,10 @@
 
 Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority.
 
+```bash
+cargo test
+```
+
 Declared capabilities (declarations do not establish execution health):
 
 - `compiler-vm-health/1` — selected-compiler-runtime-consumer (experimental)
