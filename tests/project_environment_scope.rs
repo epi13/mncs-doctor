@@ -89,3 +89,59 @@ fn environment_scope_covers_declared_providers_without_granting_them_write_inten
         "Environment workspace scope omits declared read-only providers: {missing:?}"
     );
 }
+
+#[test]
+fn project_environment_grants_only_doctor_write_and_declared_toolchains_read() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let environment: Value = serde_json::from_str(
+        &fs::read_to_string(root.join(".mncs/project-environment.json")).unwrap(),
+    )
+    .unwrap();
+    let manifest: Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".mncs/project.json")).unwrap())
+            .unwrap();
+
+    let scope: BTreeSet<&str> = environment["workspace_scope"]["repositories"]
+        .as_array()
+        .expect("project workspace scope must be an explicit repository list")
+        .iter()
+        .map(|repository| repository.as_str().expect("repository identity is text"))
+        .collect();
+    assert_eq!(environment["workspace_scope"]["kind"], "workspace");
+    let intent: BTreeSet<&str> = environment["intent"]["repositories"]
+        .as_array()
+        .expect("project intent must declare its writable repositories")
+        .iter()
+        .map(|repository| repository.as_str().expect("repository identity is text"))
+        .collect();
+    let protected: BTreeSet<&str> = environment["intent"]["protected_repositories"]
+        .as_array()
+        .expect("protected read scope must be an explicit repository list")
+        .iter()
+        .map(|repository| repository.as_str().expect("repository identity is text"))
+        .collect();
+
+    let mut declared_toolchains = BTreeSet::new();
+    for capability in manifest["contracts"]["provides"]
+        .as_array()
+        .expect("provided capabilities must be a list")
+    {
+        let Some(invocation) = capability.get("invocation") else {
+            continue;
+        };
+        if let Some(repository) = invocation.get("toolchain").and_then(repository_name) {
+            declared_toolchains.insert(repository);
+        }
+        if let Some(toolchains) = invocation.get("toolchains").and_then(Value::as_object) {
+            for toolchain in toolchains.values() {
+                if let Some(repository) = repository_name(toolchain) {
+                    declared_toolchains.insert(repository);
+                }
+            }
+        }
+    }
+
+    assert_eq!(intent, BTreeSet::from(["mncs-doctor"]));
+    assert_eq!(protected, declared_toolchains);
+    assert_eq!(scope, intent.union(&protected).copied().collect());
+}
