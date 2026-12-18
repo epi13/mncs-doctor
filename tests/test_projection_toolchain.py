@@ -1,0 +1,43 @@
+import importlib.util
+import os
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'tools' / 'projections.py'
+SPEC = importlib.util.spec_from_file_location('doctor_projection_provider', SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+PROJECTIONS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PROJECTIONS)
+
+
+class ProjectionToolchainTests(unittest.TestCase):
+    def test_environment_selected_binary_pins_forge_cli_over_stale_override(self):
+        with patch.dict(os.environ, {
+            'MNCS_BIN': '/selected/release/mncs',
+            'MNCS_CLI': '/ambient/debug/mncs',
+        }, clear=True):
+            compiler = PROJECTIONS.selected_compiler(Path('/workspace'))
+
+            self.assertEqual(compiler, Path('/selected/release/mncs'))
+            self.assertEqual(os.environ['MNCS_CLI'], '/selected/release/mncs')
+
+    def test_explicit_forge_cli_is_used_when_environment_did_not_bind_mncs_bin(self):
+        with patch.dict(os.environ, {'MNCS_CLI': '/operator/mncs'}, clear=True):
+            compiler = PROJECTIONS.selected_compiler(Path('/workspace'))
+
+            self.assertEqual(compiler, Path('/operator/mncs'))
+            self.assertEqual(os.environ['MNCS_CLI'], '/operator/mncs')
+
+    def test_default_release_binary_is_also_pinned_for_forge(self):
+        with patch.dict(os.environ, {}, clear=True):
+            compiler = PROJECTIONS.selected_compiler(Path('/workspace'))
+
+            expected = Path('/workspace/mncs-language/target/release/mncs')
+            self.assertEqual(compiler, expected)
+            self.assertEqual(os.environ['MNCS_CLI'], str(expected))
+
+
+if __name__ == '__main__':
+    unittest.main()
