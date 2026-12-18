@@ -16,6 +16,14 @@
   "intent": {
     "goal": "Develop and verify Doctor repository diagnostics, health, drift, migration, and validation.",
     "repositories": ["mncs-doctor"],
+    "protected_repositories": [
+      "mncs-commons",
+      "mncs-compiler",
+      "mncs-doc",
+      "mncs-language",
+      "mncs-stdlib",
+      "mncs-vm"
+    ],
     "constraints": [
       "Preserve foreign work and use isolated registered checkouts for development.",
       "Doctor validates sibling facts without becoming their semantic authority."
