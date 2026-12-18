@@ -12,6 +12,17 @@ NAMES = ('current', 'stale', 'missing', 'renderer-outdated', 'source-unavailable
          'failed-validation', 'blocked-repair')
 
 
+def selected_compiler(family: Path) -> Path:
+    """Pin Forge's native runtime to the compiler selected for this provider."""
+    selected = (os.environ.get('MNCS_BIN') or os.environ.get('MNCS_CLI')
+                or str(family / 'mncs-language/target/release/mncs'))
+    # Forge's NativeForgeAdapter consumes MNCS_CLI; Environment and Store
+    # provide the selected toolchain as MNCS_BIN. Keep the provider compiler,
+    # embed library, and Forge runtime on the same admitted binary.
+    os.environ['MNCS_CLI'] = selected
+    return Path(selected)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--facts-json', required=True)
@@ -20,7 +31,7 @@ def main(argv=None):
     sys.path.insert(0, str(family / 'mncs-forge/src'))
     from mncs_forge.provider_artifacts import ProviderArtifact, integer
     spec = json.loads((ROOT / '.mncs/projection-artifact.json').read_text())
-    compiler = Path(os.environ.get('MNCS_BIN', str(family / 'mncs-language/target/release/mncs')))
+    compiler = selected_compiler(family)
     cache = Path(os.environ.get('MNCS_PROVIDER_CACHE', str(Path.home() / '.cache/mncs-doctor/projections')))
     provider = ProviderArtifact(spec, roots={'mncs-doctor': ROOT, 'MNCS-Commons': family / 'MNCS-Commons'},
         compiler=compiler, embed=compiler.parent / 'libmncs_embed.so', cache=cache)
