@@ -253,17 +253,7 @@
             "repository": "mncs-language",
             "path": "target/release/mncs"
           },
-          "toolchain_env": "MNCS_BIN",
-          "toolchains": {
-            "MNCS_FORGE_ROOT": {
-              "repository": "mncs-forge",
-              "path": "."
-            },
-            "MNCS_FORGE_PYTHON": {
-              "repository": "mncs-forge",
-              "path": ".venv/bin/python"
-            }
-          }
+          "toolchain_env": "MNCS_BIN"
         }
       },
       {

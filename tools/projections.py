@@ -29,15 +29,17 @@ def selected_forge_root(family: Path) -> Path:
     return Path(selected)
 
 
-def selected_provider_python() -> Path:
-    """Select Forge's declared Python runtime, preserving an explicit absence."""
+def selected_provider_python(family: Path) -> Path:
+    """Select Forge's Python runtime from Environment or its family checkout."""
     selected = os.environ.get('MNCS_FORGE_PYTHON')
-    return Path(selected) if selected else Path(sys.executable)
+    if selected:
+        return Path(selected)
+    return selected_forge_root(family) / '.venv/bin/python'
 
 
-def reexec_for_forge_runtime(argv: list[str]) -> None:
+def reexec_for_forge_runtime(family: Path, argv: list[str]) -> None:
     """Relaunch at the bounded process boundary with Forge's dependencies."""
-    runtime = selected_provider_python()
+    runtime = selected_provider_python(family)
     if not runtime.is_file():
         raise FileNotFoundError(f'declared Forge Python runtime is missing: {runtime}')
     if runtime.resolve() == Path(sys.executable).resolve():
@@ -47,7 +49,7 @@ def reexec_for_forge_runtime(argv: list[str]) -> None:
 
 def main(argv=None):
     family = Path(os.environ.get('MNCS_WORKSPACE_ROOT', ROOT.parent))
-    reexec_for_forge_runtime(list(sys.argv[1:] if argv is None else argv))
+    reexec_for_forge_runtime(family, list(sys.argv[1:] if argv is None else argv))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--facts-json', required=True)
     args = parser.parse_args(argv)
