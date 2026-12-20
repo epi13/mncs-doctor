@@ -1,9 +1,9 @@
 import importlib.util
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'tools' / 'projections.py'
 SPEC = importlib.util.spec_from_file_location('doctor_projection_provider', SCRIPT)
@@ -87,6 +87,18 @@ class ProjectionToolchainTests(unittest.TestCase):
 
         execv.assert_not_called()
 
+    def test_venv_reexec_is_not_skipped_for_a_shared_python_binary(self):
+        runtime = Path('/workspace/mncs-forge/.venv/bin/python')
+        with patch.object(PROJECTIONS, 'selected_provider_python', return_value=runtime), \
+                patch.object(PROJECTIONS.sys, 'executable', '/opt/mncs-runtime/bin/python3'), \
+                patch.object(Path, 'is_file', return_value=True), \
+                patch.object(PROJECTIONS.os, 'execv') as execv:
+            PROJECTIONS.reexec_for_forge_runtime(Path('/workspace'), [])
+
+        execv.assert_called_once_with(
+            str(runtime), [str(runtime), str(SCRIPT.resolve())],
+        )
+
     def test_native_application_cache_defaults_inside_provider_cache(self):
         with patch.dict(os.environ, {}, clear=True):
             cache = PROJECTIONS.configure_native_application_cache(Path('/invocation/cache'))
@@ -108,6 +120,91 @@ class ProjectionToolchainTests(unittest.TestCase):
                 os.environ['MNCS_NATIVE_APPLICATION_CACHE_DIR'],
                 '/operator/native-cache',
             )
+
+    def test_forge_dependency_roots_default_to_available_family_siblings(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            family = Path(temporary)
+            language = family / 'mncs-language'
+            stdlib = family / 'mncs-stdlib'
+            language.mkdir()
+            stdlib.mkdir()
+            (language / 'Cargo.toml').write_text('[package]\n')
+            (stdlib / 'library').mkdir()
+
+            with patch.dict(os.environ, {}, clear=True):
+                PROJECTIONS.configure_forge_dependency_roots(family)
+
+                self.assertEqual(os.environ['MNCS_LANGUAGE_ROOT'], str(language))
+                self.assertEqual(os.environ['MNCS_STDLIB_ROOT'], str(stdlib))
+
+    def test_explicit_forge_dependency_roots_are_preserved(self):
+        with patch.dict(os.environ, {
+            'MNCS_LANGUAGE_ROOT': '/selected/language',
+            'MNCS_STDLIB_ROOT': '/selected/stdlib',
+        }, clear=True):
+            PROJECTIONS.configure_forge_dependency_roots(Path('/workspace'))
+
+            self.assertEqual(os.environ['MNCS_LANGUAGE_ROOT'], '/selected/language')
+            self.assertEqual(os.environ['MNCS_STDLIB_ROOT'], '/selected/stdlib')
+
+    def test_forge_runtime_uses_a_verified_content_addressed_cache_snapshot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            source_package = workspace / 'forge' / 'src' / 'mncs_forge'
+            source_package.mkdir(parents=True)
+            (source_package / 'provider_artifacts.py').write_text('value = 1\n')
+            (source_package / '__pycache__').mkdir()
+            (source_package / '__pycache__' / 'provider_artifacts.pyc').write_bytes(b'ignored')
+
+            first = PROJECTIONS.writable_forge_runtime_root(
+                workspace / 'forge', workspace / 'cache',
+            )
+            second = PROJECTIONS.writable_forge_runtime_root(
+                workspace / 'forge', workspace / 'cache',
+            )
+
+            self.assertEqual(first, second)
+            self.assertEqual(
+                (first / 'src' / 'mncs_forge' / 'provider_artifacts.py').read_text(),
+                'value = 1\n',
+            )
+            self.assertFalse((first / 'src' / 'mncs_forge' / '__pycache__').exists())
+
+            (source_package / 'provider_artifacts.py').write_text('value = 2\n')
+            changed = PROJECTIONS.writable_forge_runtime_root(
+                workspace / 'forge', workspace / 'cache',
+            )
+            self.assertNotEqual(first, changed)
+            self.assertEqual(
+                (changed / 'src' / 'mncs_forge' / 'provider_artifacts.py').read_text(),
+                'value = 2\n',
+            )
+
+    def test_forge_runtime_rejects_symlinks_and_corrupt_cached_snapshots(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            source_package = workspace / 'forge' / 'src' / 'mncs_forge'
+            source_package.mkdir(parents=True)
+            outside = workspace / 'outside.py'
+            outside.write_text('value = 1\n')
+            (source_package / 'provider_artifacts.py').symlink_to(outside)
+
+            with self.assertRaisesRegex(ValueError, 'contains a symlink'):
+                PROJECTIONS.writable_forge_runtime_root(
+                    workspace / 'forge', workspace / 'cache',
+                )
+
+            (source_package / 'provider_artifacts.py').unlink()
+            (source_package / 'provider_artifacts.py').write_text('value = 1\n')
+            cached = PROJECTIONS.writable_forge_runtime_root(
+                workspace / 'forge', workspace / 'cache',
+            )
+            (cached / 'src' / 'mncs_forge' / 'provider_artifacts.py').write_text('tampered\n')
+
+            with self.assertRaisesRegex(ValueError, 'failed content verification'):
+                PROJECTIONS.writable_forge_runtime_root(
+                    workspace / 'forge', workspace / 'cache',
+                )
 
 
 if __name__ == '__main__':

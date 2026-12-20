@@ -1,9 +1,14 @@
 """Doctor-owned projection health/repair transport through Forge artifacts."""
 from __future__ import annotations
+
 import argparse
+import hashlib
 import json
 import os
+import shutil
+import stat
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,7 +47,9 @@ def reexec_for_forge_runtime(family: Path, argv: list[str]) -> None:
     runtime = selected_provider_python(family)
     if not runtime.is_file():
         raise FileNotFoundError(f'declared Forge Python runtime is missing: {runtime}')
-    if runtime.resolve() == Path(sys.executable).resolve():
+    runtime = runtime.expanduser().absolute()
+    current = Path(sys.executable).expanduser().absolute()
+    if runtime == current:
         return
     os.execv(str(runtime), [str(runtime), str(Path(__file__).resolve()), *argv])
 
@@ -56,19 +63,125 @@ def configure_native_application_cache(provider_cache: Path) -> Path:
     return selected
 
 
+def configure_forge_dependency_roots(family: Path) -> None:
+    """Preserve explicit dependency selections and fill sibling workspace roots."""
+    if not os.environ.get('MNCS_LANGUAGE_ROOT'):
+        language = family / 'mncs-language'
+        if (language / 'Cargo.toml').is_file():
+            os.environ['MNCS_LANGUAGE_ROOT'] = str(language)
+    if not os.environ.get('MNCS_STDLIB_ROOT'):
+        stdlib = family / 'mncs-stdlib'
+        if (stdlib / 'library').is_dir():
+            os.environ['MNCS_STDLIB_ROOT'] = str(stdlib)
+
+
+def _forge_package_identity(package_root: Path) -> str:
+    """Hash Forge's source package while ignoring interpreter bytecode."""
+    if package_root.is_symlink():
+        raise ValueError('selected Forge source package is not a regular directory')
+    package_root = package_root.resolve(strict=True)
+    if not package_root.is_dir():
+        raise ValueError('selected Forge source package is not a regular directory')
+    digest = hashlib.sha256()
+    for path in sorted(package_root.rglob('*')):
+        if '__pycache__' in path.parts or path.suffix == '.pyc':
+            continue
+        metadata = path.lstat()
+        if path.is_symlink():
+            raise ValueError('selected Forge source package contains a symlink')
+        relative = path.relative_to(package_root).as_posix().encode('utf-8')
+        if path.is_dir():
+            digest.update(b'D')
+            digest.update(len(relative).to_bytes(8, 'big'))
+            digest.update(relative)
+            continue
+        if not path.is_file():
+            raise ValueError('selected Forge source package contains a special file')
+        digest.update(b'F')
+        digest.update(len(relative).to_bytes(8, 'big'))
+        digest.update(relative)
+        digest.update(metadata.st_size.to_bytes(8, 'big'))
+        with path.open('rb') as stream:
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+    return digest.hexdigest()
+
+
+def writable_forge_runtime_root(source_root: Path, provider_cache: Path) -> Path:
+    """Snapshot the admitted Forge package into the writable provider cache.
+
+    Environment mounts dependency checkouts read-only. Forge keeps compiler
+    scratch beside its root, so execute the exact admitted package snapshot
+    from a content-addressed writable root while retaining its selected venv.
+    """
+    source_root = source_root.expanduser().resolve(strict=True)
+    source_package = source_root / 'src' / 'mncs_forge'
+    identity = _forge_package_identity(source_package)
+    provider_cache = provider_cache.expanduser()
+    provider_cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    cache_root = provider_cache.resolve(strict=True)
+    if cache_root.is_relative_to(source_root) or source_root.is_relative_to(cache_root):
+        raise ValueError('Forge runtime cache must be separate from the selected checkout')
+    snapshots = cache_root / 'forge-source'
+    snapshots.mkdir(mode=0o700, exist_ok=True)
+    metadata = snapshots.lstat()
+    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid():
+        raise ValueError('Forge runtime cache is not an owned directory')
+    runtime_root = snapshots / identity
+    runtime_package = runtime_root / 'src' / 'mncs_forge'
+    try:
+        runtime_metadata = runtime_root.lstat()
+    except FileNotFoundError:
+        runtime_metadata = None
+    if runtime_metadata is not None:
+        if (not stat.S_ISDIR(runtime_metadata.st_mode)
+                or runtime_metadata.st_uid != os.getuid()
+                or _forge_package_identity(runtime_package) != identity):
+            raise ValueError('cached Forge runtime snapshot failed content verification')
+        return runtime_root
+
+    staging: Path | None = Path(tempfile.mkdtemp(prefix='.forge-source-', dir=snapshots))
+    try:
+        (staging / 'src').mkdir(mode=0o700)
+        shutil.copytree(
+            source_package,
+            staging / 'src' / 'mncs_forge',
+            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'),
+        )
+        if (_forge_package_identity(staging / 'src' / 'mncs_forge') != identity
+                or _forge_package_identity(source_package) != identity):
+            raise RuntimeError('selected Forge source changed while taking its runtime snapshot')
+        try:
+            os.rename(staging, runtime_root)
+            staging = None
+        except OSError:
+            runtime_metadata = runtime_root.lstat()
+            if not stat.S_ISDIR(runtime_metadata.st_mode) or runtime_metadata.st_uid != os.getuid():
+                raise
+            if _forge_package_identity(runtime_package) != identity:
+                raise ValueError('concurrent Forge runtime snapshot failed verification')
+    finally:
+        if staging is not None and staging.exists():
+            shutil.rmtree(staging)
+    return runtime_root
+
+
 def main(argv=None):
     family = Path(os.environ.get('MNCS_WORKSPACE_ROOT', ROOT.parent))
     reexec_for_forge_runtime(family, list(sys.argv[1:] if argv is None else argv))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--facts-json', required=True)
     args = parser.parse_args(argv)
-    forge_root = selected_forge_root(family)
-    sys.path.insert(0, str(forge_root / 'src'))
-    from mncs_forge.provider_artifacts import ProviderArtifact, integer
+    forge_source_root = selected_forge_root(family)
     spec = json.loads((ROOT / '.mncs/projection-artifact.json').read_text())
     compiler = selected_compiler(family)
     cache = Path(os.environ.get('MNCS_PROVIDER_CACHE', str(Path.home() / '.cache/mncs-doctor/projections')))
     configure_native_application_cache(cache)
+    configure_forge_dependency_roots(family)
+    forge_root = writable_forge_runtime_root(forge_source_root, cache)
+    os.environ['MNCS_FORGE_ROOT'] = str(forge_root)
+    sys.path.insert(0, str(forge_root / 'src'))
+    from mncs_forge.provider_artifacts import ProviderArtifact, integer
     provider = ProviderArtifact(spec, roots={'mncs-doctor': ROOT, 'MNCS-Commons': family / 'MNCS-Commons'},
         compiler=compiler, embed=compiler.parent / 'libmncs_embed.so', cache=cache)
     request = json.loads(args.facts_json)
