@@ -38,6 +38,41 @@ class ProjectionToolchainTests(unittest.TestCase):
             self.assertEqual(compiler, expected)
             self.assertEqual(os.environ['MNCS_CLI'], str(expected))
 
+    def test_environment_selected_forge_checkout_is_used(self):
+        with patch.dict(os.environ, {'MNCS_FORGE_ROOT': '/selected/forge'}, clear=True):
+            self.assertEqual(
+                PROJECTIONS.selected_forge_root(Path('/workspace')),
+                Path('/selected/forge'),
+            )
+
+    def test_default_forge_checkout_is_family_sibling(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(
+                PROJECTIONS.selected_forge_root(Path('/workspace')),
+                Path('/workspace/mncs-forge'),
+            )
+
+    def test_environment_selected_python_reexecs_with_original_arguments(self):
+        runtime = Path('/selected/forge/.venv/bin/python')
+        with patch.dict(os.environ, {'MNCS_FORGE_PYTHON': str(runtime)}, clear=True), \
+                patch.object(PROJECTIONS, 'selected_provider_python', return_value=runtime), \
+                patch.object(Path, 'is_file', return_value=True), \
+                patch.object(PROJECTIONS.os, 'execv') as execv:
+            PROJECTIONS.reexec_for_forge_runtime(['--facts-json', '{}'])
+
+        execv.assert_called_once_with(
+            str(runtime),
+            [str(runtime), str(SCRIPT.resolve()), '--facts-json', '{}'],
+        )
+
+    def test_current_python_is_not_reexecuted(self):
+        current = Path(PROJECTIONS.sys.executable)
+        with patch.object(PROJECTIONS, 'selected_provider_python', return_value=current), \
+                patch.object(PROJECTIONS.os, 'execv') as execv:
+            PROJECTIONS.reexec_for_forge_runtime([])
+
+        execv.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

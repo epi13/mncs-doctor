@@ -8,6 +8,7 @@
       "mncs-commons",
       "mncs-compiler",
       "mncs-doc",
+      "mncs-forge",
       "mncs-language",
       "mncs-stdlib",
       "mncs-vm"
@@ -20,6 +21,7 @@
       "mncs-commons",
       "mncs-compiler",
       "mncs-doc",
+      "mncs-forge",
       "mncs-language",
       "mncs-stdlib",
       "mncs-vm"

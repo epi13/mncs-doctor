@@ -23,12 +23,36 @@ def selected_compiler(family: Path) -> Path:
     return Path(selected)
 
 
+def selected_forge_root(family: Path) -> Path:
+    """Use the Forge checkout admitted by Environment when one is bound."""
+    selected = os.environ.get('MNCS_FORGE_ROOT') or str(family / 'mncs-forge')
+    return Path(selected)
+
+
+def selected_provider_python() -> Path:
+    """Select Forge's declared Python runtime, preserving an explicit absence."""
+    selected = os.environ.get('MNCS_FORGE_PYTHON')
+    return Path(selected) if selected else Path(sys.executable)
+
+
+def reexec_for_forge_runtime(argv: list[str]) -> None:
+    """Relaunch at the bounded process boundary with Forge's dependencies."""
+    runtime = selected_provider_python()
+    if not runtime.is_file():
+        raise FileNotFoundError(f'declared Forge Python runtime is missing: {runtime}')
+    if runtime.resolve() == Path(sys.executable).resolve():
+        return
+    os.execv(str(runtime), [str(runtime), str(Path(__file__).resolve()), *argv])
+
+
 def main(argv=None):
+    family = Path(os.environ.get('MNCS_WORKSPACE_ROOT', ROOT.parent))
+    reexec_for_forge_runtime(list(sys.argv[1:] if argv is None else argv))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--facts-json', required=True)
     args = parser.parse_args(argv)
-    family = Path(os.environ.get('MNCS_WORKSPACE_ROOT', ROOT.parent))
-    sys.path.insert(0, str(family / 'mncs-forge/src'))
+    forge_root = selected_forge_root(family)
+    sys.path.insert(0, str(forge_root / 'src'))
     from mncs_forge.provider_artifacts import ProviderArtifact, integer
     spec = json.loads((ROOT / '.mncs/projection-artifact.json').read_text())
     compiler = selected_compiler(family)

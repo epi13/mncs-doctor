@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-doctor",
-  "revision": 10,
+  "revision": 11,
   "manifest_location": "in-repository",
   "authority": {
     "note": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority."
@@ -253,7 +253,17 @@
             "repository": "mncs-language",
             "path": "target/release/mncs"
           },
-          "toolchain_env": "MNCS_BIN"
+          "toolchain_env": "MNCS_BIN",
+          "toolchains": {
+            "MNCS_FORGE_ROOT": {
+              "repository": "mncs-forge",
+              "path": "."
+            },
+            "MNCS_FORGE_PYTHON": {
+              "repository": "mncs-forge",
+              "path": ".venv/bin/python"
+            }
+          }
         }
       },
       {
@@ -357,6 +367,18 @@
           "op": "any"
         },
         "required": false
+      },
+      {
+        "contract": "mncs-forge.provider-artifact-execution",
+        "version": "2",
+        "envelope": {
+          "op": "any"
+        },
+        "required": true,
+        "evidence": {
+          "source": "tools/projections.py",
+          "kind": "python-provider-import"
+        }
       },
       {
         "contract": "mncs-stdlib.stdlib-source",
