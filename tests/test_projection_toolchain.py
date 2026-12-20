@@ -87,6 +87,28 @@ class ProjectionToolchainTests(unittest.TestCase):
 
         execv.assert_not_called()
 
+    def test_native_application_cache_defaults_inside_provider_cache(self):
+        with patch.dict(os.environ, {}, clear=True):
+            cache = PROJECTIONS.configure_native_application_cache(Path('/invocation/cache'))
+
+            self.assertEqual(cache, Path('/invocation/cache/native-applications'))
+            self.assertEqual(
+                os.environ['MNCS_NATIVE_APPLICATION_CACHE_DIR'],
+                '/invocation/cache/native-applications',
+            )
+
+    def test_explicit_native_application_cache_is_preserved(self):
+        with patch.dict(os.environ, {
+            'MNCS_NATIVE_APPLICATION_CACHE_DIR': '/operator/native-cache',
+        }, clear=True):
+            cache = PROJECTIONS.configure_native_application_cache(Path('/invocation/cache'))
+
+            self.assertEqual(cache, Path('/operator/native-cache'))
+            self.assertEqual(
+                os.environ['MNCS_NATIVE_APPLICATION_CACHE_DIR'],
+                '/operator/native-cache',
+            )
+
 
 if __name__ == '__main__':
     unittest.main()

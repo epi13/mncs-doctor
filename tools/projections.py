@@ -47,6 +47,15 @@ def reexec_for_forge_runtime(family: Path, argv: list[str]) -> None:
     os.execv(str(runtime), [str(runtime), str(Path(__file__).resolve()), *argv])
 
 
+def configure_native_application_cache(provider_cache: Path) -> Path:
+    """Keep Forge's generated native applications in the invocation cache."""
+    configured = os.environ.get('MNCS_NATIVE_APPLICATION_CACHE_DIR')
+    selected = Path(configured) if configured else provider_cache / 'native-applications'
+    if not configured:
+        os.environ['MNCS_NATIVE_APPLICATION_CACHE_DIR'] = str(selected)
+    return selected
+
+
 def main(argv=None):
     family = Path(os.environ.get('MNCS_WORKSPACE_ROOT', ROOT.parent))
     reexec_for_forge_runtime(family, list(sys.argv[1:] if argv is None else argv))
@@ -59,6 +68,7 @@ def main(argv=None):
     spec = json.loads((ROOT / '.mncs/projection-artifact.json').read_text())
     compiler = selected_compiler(family)
     cache = Path(os.environ.get('MNCS_PROVIDER_CACHE', str(Path.home() / '.cache/mncs-doctor/projections')))
+    configure_native_application_cache(cache)
     provider = ProviderArtifact(spec, roots={'mncs-doctor': ROOT, 'MNCS-Commons': family / 'MNCS-Commons'},
         compiler=compiler, embed=compiler.parent / 'libmncs_embed.so', cache=cache)
     request = json.loads(args.facts_json)
