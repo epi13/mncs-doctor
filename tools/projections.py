@@ -9,6 +9,7 @@ import shutil
 import stat
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,6 +167,17 @@ def writable_forge_runtime_root(source_root: Path, provider_cache: Path) -> Path
     return runtime_root
 
 
+@contextmanager
+def forge_runtime(source_root: Path, cache: Path):
+    """Keep transient source and compiler scratch out of published Store records."""
+    if not os.environ.get('MNCS_ENV_SESSION_ARTIFACT_DIR'):
+        yield writable_forge_runtime_root(source_root, cache)
+        return
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.doctor-runtime-', dir=cache) as scratch:
+        yield writable_forge_runtime_root(source_root, Path(scratch))
+
+
 def main(argv=None):
     family = Path(os.environ.get('MNCS_WORKSPACE_ROOT', ROOT.parent))
     reexec_for_forge_runtime(family, list(sys.argv[1:] if argv is None else argv))
@@ -176,9 +188,17 @@ def main(argv=None):
     spec = json.loads((ROOT / '.mncs/projection-artifact.json').read_text())
     compiler = selected_compiler(family)
     cache = Path(os.environ.get('MNCS_PROVIDER_CACHE', str(Path.home() / '.cache/mncs-doctor/projections')))
-    configure_native_application_cache(cache)
     configure_forge_dependency_roots(family)
-    forge_root = writable_forge_runtime_root(forge_source_root, cache)
+    with forge_runtime(forge_source_root, cache) as forge_root:
+        # Forge keys generated applications by the changing runtime root.
+        # Persist the provider artifact, not one application per invocation.
+        configure_native_application_cache(
+            forge_root if os.environ.get('MNCS_ENV_SESSION_ARTIFACT_DIR') else cache
+        )
+        return run_projection(family, spec, compiler, cache, forge_root, args)
+
+
+def run_projection(family, spec, compiler, cache, forge_root, args):
     os.environ['MNCS_FORGE_ROOT'] = str(forge_root)
     sys.path.insert(0, str(forge_root / 'src'))
     from mncs_forge.provider_artifacts import ProviderArtifact, integer

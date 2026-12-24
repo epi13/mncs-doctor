@@ -147,6 +147,53 @@ class ProjectionToolchainTests(unittest.TestCase):
             self.assertEqual(os.environ['MNCS_LANGUAGE_ROOT'], '/selected/language')
             self.assertEqual(os.environ['MNCS_STDLIB_ROOT'], '/selected/stdlib')
 
+    def test_environment_build_cache_disappears_but_provider_artifact_survives(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / 'provider-cache'
+            package = root / 'forge' / 'src' / 'mncs_forge'
+            package.mkdir(parents=True)
+            (package / '__init__.py').write_text('')
+
+            def invoke(family, spec, compiler, provider_cache, runtime, args):
+                build = Path(os.environ['MNCS_NATIVE_APPLICATION_CACHE_DIR'])
+                self.assertTrue(build.is_relative_to(runtime))
+                build.mkdir()
+                (build / 'forge-core.json').write_text('temporary')
+                (provider_cache / 'artifact.json').write_text('retained')
+                return 0
+
+            with patch.dict(os.environ, {
+                'MNCS_ENV_SESSION_ARTIFACT_DIR': str(root),
+                'MNCS_PROVIDER_CACHE': str(cache),
+                'MNCS_FORGE_ROOT': str(root / 'forge'),
+            }, clear=True), patch.object(PROJECTIONS, 'reexec_for_forge_runtime'), patch.object(
+                PROJECTIONS, 'run_projection', side_effect=invoke
+            ):
+                self.assertEqual(PROJECTIONS.main(['--facts-json', '{}']), 0)
+            self.assertEqual(list(cache.iterdir()), [cache / 'artifact.json'])
+
+    def test_session_drops_source_snapshots_even_on_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / 'artifacts' / 'provider-cache'
+            package = root / 'forge' / 'src' / 'mncs_forge'
+            package.mkdir(parents=True)
+            cache.mkdir(parents=True)
+            saved = cache / 'artifact.json'
+            saved.write_text('retained')
+            with patch.dict(os.environ, {'MNCS_ENV_SESSION_ARTIFACT_DIR': str(cache.parent)}):
+                for revision in range(3):
+                    (package / 'example.py').write_text(str(revision))
+                    with PROJECTIONS.forge_runtime(root / 'forge', cache) as runtime:
+                        self.assertEqual((runtime / 'src/mncs_forge/example.py').read_text(), str(revision))
+                    self.assertFalse(runtime.exists())
+                with self.assertRaisesRegex(RuntimeError, 'provider failed'):
+                    with PROJECTIONS.forge_runtime(root / 'forge', cache):
+                        raise RuntimeError('provider failed')
+            self.assertEqual(list(cache.iterdir()), [saved])
+            self.assertEqual(saved.read_text(), 'retained')
+
     def test_forge_runtime_uses_a_verified_content_addressed_cache_snapshot(self):
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
