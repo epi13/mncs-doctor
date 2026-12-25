@@ -57,8 +57,8 @@ pub(crate) mod doctor_version;
 pub(crate) mod doctor_verify_process;
 
 const POLICY_STEP_BUDGET: u64 = 512_000;
-const DELIMITER_STATE_WIDTH: usize = 1_024;
-const DELIMITER_WINDOW_WIDTH: usize = 64;
+const DELIMITER_STEP_BUDGET: u64 = 16_000_000;
+const DELIMITER_WINDOW_WIDTH: usize = 1_024;
 const FAMILY_ARTIFACT: &[u8] = include_bytes!("../mncs/doctor/family.backend.json");
 const VERIFY_PROCESS_ARTIFACT: &[u8] =
     include_bytes!("../mncs/doctor/verify-process.backend.json");
@@ -1137,26 +1137,22 @@ impl DoctorMncsRuntime {
     /// between calls; lexical mode, delimiter matching, mismatch detection,
     /// and the final unclosed-opener decision stay in MNCS.
     pub fn scan_delimiters(&self, bytes: &[u8]) -> Result<DelimiterScanResult, RuntimeError> {
-        let mut state = vec![0_u64; DELIMITER_STATE_WIDTH];
+        let mut state = doctor_version::delimiter_init(
+            &self.session,
+            mncs_embed::CallOptions::budgeted(POLICY_STEP_BUDGET),
+        )
+        .map_err(|error| RuntimeError::new("mncs_value_contract", error.to_string()))?;
+        self.record_entrypoint("doctor.scanner.v1", "delimiter_init")?;
         for chunk in bytes.chunks(DELIMITER_WINDOW_WIDTH) {
             state = doctor_version::delimiter_feed(
                 &self.session,
                 chunk.to_vec(),
                 state,
-                mncs_embed::CallOptions::budgeted(POLICY_STEP_BUDGET),
+                mncs_embed::CallOptions::budgeted(DELIMITER_STEP_BUDGET),
             )
             .map_err(|error| RuntimeError::new("mncs_value_contract", error.to_string()))?;
             self.record_entrypoint("doctor.scanner.v1", "delimiter_feed")?;
-            if state.len() != DELIMITER_STATE_WIDTH {
-                return Err(RuntimeError::new(
-                    "mncs_value_contract",
-                    format!(
-                        "expected delimiter scanner state width {DELIMITER_STATE_WIDTH}, returned {}",
-                        state.len()
-                    ),
-                ));
-            }
-            if state[5] != 0 {
+            if state.verdict != 0 {
                 break;
             }
         }

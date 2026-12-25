@@ -24,11 +24,11 @@ thiserror = "2"
 sha2 = "0.10"
 # Production policy runtime. The revision is intentionally pinned so a
 # Doctor report can identify the exact language implementation that ran.
-mncs-embed = { git = "https://github.com/epi13/mncs-language", rev = "58519d2538074fdabb12bbc135284ce972bbaa23" }
+mncs-embed = { git = "https://github.com/epi13/mncs-language", rev = "f21522c244a3156254dcf5e2e1179ee81bbc8f2d" }
 
 [build-dependencies]
-mncs-embed = { git = "https://github.com/epi13/mncs-language", rev = "58519d2538074fdabb12bbc135284ce972bbaa23" }
-mncs-model = { git = "https://github.com/epi13/mncs-language", rev = "58519d2538074fdabb12bbc135284ce972bbaa23" }
+mncs-embed = { git = "https://github.com/epi13/mncs-language", rev = "f21522c244a3156254dcf5e2e1179ee81bbc8f2d" }
+mncs-model = { git = "https://github.com/epi13/mncs-language", rev = "f21522c244a3156254dcf5e2e1179ee81bbc8f2d" }
 serde_json = "1"
 
 [profile.release]

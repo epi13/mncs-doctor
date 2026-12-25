@@ -6,10 +6,10 @@ use serde_json::{json, Map, Value};
 pub const GENERATOR_VERSION: &str = "mncs-host-bindings/0.3";
 pub const MODULE_IDENTITY: &str = "doctor.family.v1";
 pub const INTERFACE_IDENTITY: &str =
-    "bd5c7dbc47904829f7f0ad2f7800e1b1d5743102389023e27897c19d05d929de";
+    "dc1f2925c020f4015bbe17c4c82e1602ba8284233b65955adc8ab46a52da7b17";
 pub const TYPED_CALL_SCHEMA_VERSION: &str = "mncs.typed-call/1";
 pub const BINDING_CONTENT_IDENTITY: &str =
-    "18c9e2f6d124a6e1bcd8efeed004e5e78fe84e1e5b95551756f08a5ad07b0b53";
+    "f2850c4ac830d858ebff484ed0f757015e1098c700d2fe3f19a6e70520825480";
 
 trait HostValue {
     fn host_value(&self) -> Value;
@@ -1895,6 +1895,100 @@ impl DelimiterResult {
                 .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
         )?;
         Ok(Self { offset, status })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DelimiterState {
+    pub depth: u64,
+    pub escape: u64,
+    pub mode: u64,
+    pub offset: u64,
+    pub pending_slash: u64,
+    pub pending_star: u64,
+    pub stack: Vec<u64>,
+    pub verdict: u64,
+    pub verdict_offset: u64,
+}
+
+impl HostValue for DelimiterState {
+    fn host_value(&self) -> Value {
+        json!({"record": {"type": "DelimiterState", "fields": {
+            "depth": json!({"integer": {"value": self.depth, "type": {"bits": 64, "signed": false}}}),
+            "escape": json!({"integer": {"value": self.escape, "type": {"bits": 64, "signed": false}}}),
+            "mode": json!({"integer": {"value": self.mode, "type": {"bits": 64, "signed": false}}}),
+            "offset": json!({"integer": {"value": self.offset, "type": {"bits": 64, "signed": false}}}),
+            "pending_slash": json!({"integer": {"value": self.pending_slash, "type": {"bits": 64, "signed": false}}}),
+            "pending_star": json!({"integer": {"value": self.pending_star, "type": {"bits": 64, "signed": false}}}),
+            "stack": json!({"sequence": {"values": self.stack.iter().map(|item| json!({"integer": {"value": item, "type": {"bits": 64, "signed": false}}})).collect::<Vec<_>>()}}),
+            "verdict": json!({"integer": {"value": self.verdict, "type": {"bits": 64, "signed": false}}}),
+            "verdict_offset": json!({"integer": {"value": self.verdict_offset, "type": {"bits": 64, "signed": false}}}),
+        }}})
+    }
+}
+
+impl DelimiterState {
+    fn from_host_value(value: &Value) -> Result<Self, EmbedError> {
+        let fields = record_fields(value)?;
+        let depth = decode_u64(
+            fields
+                .get("depth")
+                .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
+        )?;
+        let escape = decode_u64(
+            fields
+                .get("escape")
+                .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
+        )?;
+        let mode = decode_u64(
+            fields
+                .get("mode")
+                .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
+        )?;
+        let offset = decode_u64(
+            fields
+                .get("offset")
+                .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
+        )?;
+        let pending_slash = decode_u64(
+            fields
+                .get("pending_slash")
+                .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
+        )?;
+        let pending_star = decode_u64(
+            fields
+                .get("pending_star")
+                .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
+        )?;
+        let stack = sequence_values(
+            fields
+                .get("stack")
+                .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
+        )?
+        .iter()
+        .map(|item| decode_u64(item))
+        .collect::<Result<Vec<_>, _>>()?;
+        let verdict = decode_u64(
+            fields
+                .get("verdict")
+                .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
+        )?;
+        let verdict_offset = decode_u64(
+            fields
+                .get("verdict_offset")
+                .ok_or_else(|| EmbedError::new("binding_decode", "missing record field"))?,
+        )?;
+        Ok(Self {
+            depth,
+            escape,
+            mode,
+            offset,
+            pending_slash,
+            pending_star,
+            stack,
+            verdict,
+            verdict_offset,
+        })
     }
 }
 
@@ -5172,11 +5266,12 @@ pub fn count_words(
 
 pub fn delimiter_block_comment_byte(
     session: &Session,
-    state: Vec<u64>,
+    state: DelimiterState,
     value: serde_json::Value,
     options: CallOptions,
-) -> Result<Vec<u64>, EmbedError> {
-    let arguments = serde_json::to_string(&vec![json!({"sequence": {"values": state.iter().map(|item| json!({"integer": {"value": item, "type": {"bits": 64, "signed": false}}})).collect::<Vec<_>>()}}), value]).map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
+) -> Result<DelimiterState, EmbedError> {
+    let arguments = serde_json::to_string(&vec![state.host_value(), value])
+        .map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
     let output = typed_call(
         session,
         "doctor.scanner.v1",
@@ -5185,19 +5280,17 @@ pub fn delimiter_block_comment_byte(
         options,
     )?;
     let value = returned_value(&output)?;
-    Ok(sequence_values(&value)?
-        .iter()
-        .map(|item| decode_u64(item))
-        .collect::<Result<Vec<_>, _>>()?)
+    Ok(DelimiterState::from_host_value(&value)?)
 }
 
 pub fn delimiter_byte(
     session: &Session,
-    state: Vec<u64>,
+    state: DelimiterState,
     value: serde_json::Value,
     options: CallOptions,
-) -> Result<Vec<u64>, EmbedError> {
-    let arguments = serde_json::to_string(&vec![json!({"sequence": {"values": state.iter().map(|item| json!({"integer": {"value": item, "type": {"bits": 64, "signed": false}}})).collect::<Vec<_>>()}}), value]).map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
+) -> Result<DelimiterState, EmbedError> {
+    let arguments = serde_json::to_string(&vec![state.host_value(), value])
+        .map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
     let output = typed_call(
         session,
         "doctor.scanner.v1",
@@ -5206,20 +5299,22 @@ pub fn delimiter_byte(
         options,
     )?;
     let value = returned_value(&output)?;
-    Ok(sequence_values(&value)?
-        .iter()
-        .map(|item| decode_u64(item))
-        .collect::<Result<Vec<_>, _>>()?)
+    Ok(DelimiterState::from_host_value(&value)?)
 }
 
 pub fn delimiter_close(
     session: &Session,
-    state: Vec<u64>,
+    state: DelimiterState,
     kind: u64,
     offset: u64,
     options: CallOptions,
-) -> Result<Vec<u64>, EmbedError> {
-    let arguments = serde_json::to_string(&vec![json!({"sequence": {"values": state.iter().map(|item| json!({"integer": {"value": item, "type": {"bits": 64, "signed": false}}})).collect::<Vec<_>>()}}), json!({"integer": {"value": kind, "type": {"bits": 64, "signed": false}}}), json!({"integer": {"value": offset, "type": {"bits": 64, "signed": false}}})]).map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
+) -> Result<DelimiterState, EmbedError> {
+    let arguments = serde_json::to_string(&vec![
+        state.host_value(),
+        json!({"integer": {"value": kind, "type": {"bits": 64, "signed": false}}}),
+        json!({"integer": {"value": offset, "type": {"bits": 64, "signed": false}}}),
+    ])
+    .map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
     let output = typed_call(
         session,
         "doctor.scanner.v1",
@@ -5228,19 +5323,16 @@ pub fn delimiter_close(
         options,
     )?;
     let value = returned_value(&output)?;
-    Ok(sequence_values(&value)?
-        .iter()
-        .map(|item| decode_u64(item))
-        .collect::<Result<Vec<_>, _>>()?)
+    Ok(DelimiterState::from_host_value(&value)?)
 }
 
 pub fn delimiter_feed(
     session: &Session,
     bytes: Vec<u8>,
-    state: Vec<u64>,
+    state: DelimiterState,
     options: CallOptions,
-) -> Result<Vec<u64>, EmbedError> {
-    let arguments = serde_json::to_string(&vec![json!({"sequence": {"values": bytes.iter().map(|item| json!({"byte": {"value": item}})).collect::<Vec<_>>()}}), json!({"sequence": {"values": state.iter().map(|item| json!({"integer": {"value": item, "type": {"bits": 64, "signed": false}}})).collect::<Vec<_>>()}})]).map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
+) -> Result<DelimiterState, EmbedError> {
+    let arguments = serde_json::to_string(&vec![json!({"sequence": {"values": bytes.iter().map(|item| json!({"byte": {"value": item}})).collect::<Vec<_>>()}}), state.host_value()]).map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
     let output = typed_call(
         session,
         "doctor.scanner.v1",
@@ -5249,18 +5341,16 @@ pub fn delimiter_feed(
         options,
     )?;
     let value = returned_value(&output)?;
-    Ok(sequence_values(&value)?
-        .iter()
-        .map(|item| decode_u64(item))
-        .collect::<Result<Vec<_>, _>>()?)
+    Ok(DelimiterState::from_host_value(&value)?)
 }
 
 pub fn delimiter_finish(
     session: &Session,
-    input: Vec<u64>,
+    input: DelimiterState,
     options: CallOptions,
 ) -> Result<DelimiterResult, EmbedError> {
-    let arguments = serde_json::to_string(&vec![json!({"sequence": {"values": input.iter().map(|item| json!({"integer": {"value": item, "type": {"bits": 64, "signed": false}}})).collect::<Vec<_>>()}})]).map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
+    let arguments = serde_json::to_string(&vec![input.host_value()])
+        .map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
     let output = typed_call(
         session,
         "doctor.scanner.v1",
@@ -5272,14 +5362,36 @@ pub fn delimiter_finish(
     Ok(DelimiterResult::from_host_value(&value)?)
 }
 
+pub fn delimiter_init(
+    session: &Session,
+    options: CallOptions,
+) -> Result<DelimiterState, EmbedError> {
+    let arguments = serde_json::to_string(&Vec::<Value>::new())
+        .map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
+    let output = typed_call(
+        session,
+        "doctor.scanner.v1",
+        "delimiter_init",
+        &arguments,
+        options,
+    )?;
+    let value = returned_value(&output)?;
+    Ok(DelimiterState::from_host_value(&value)?)
+}
+
 pub fn delimiter_normal_byte(
     session: &Session,
-    state: Vec<u64>,
+    state: DelimiterState,
     value: serde_json::Value,
     offset: u64,
     options: CallOptions,
-) -> Result<Vec<u64>, EmbedError> {
-    let arguments = serde_json::to_string(&vec![json!({"sequence": {"values": state.iter().map(|item| json!({"integer": {"value": item, "type": {"bits": 64, "signed": false}}})).collect::<Vec<_>>()}}), value, json!({"integer": {"value": offset, "type": {"bits": 64, "signed": false}}})]).map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
+) -> Result<DelimiterState, EmbedError> {
+    let arguments = serde_json::to_string(&vec![
+        state.host_value(),
+        value,
+        json!({"integer": {"value": offset, "type": {"bits": 64, "signed": false}}}),
+    ])
+    .map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
     let output = typed_call(
         session,
         "doctor.scanner.v1",
@@ -5288,20 +5400,22 @@ pub fn delimiter_normal_byte(
         options,
     )?;
     let value = returned_value(&output)?;
-    Ok(sequence_values(&value)?
-        .iter()
-        .map(|item| decode_u64(item))
-        .collect::<Result<Vec<_>, _>>()?)
+    Ok(DelimiterState::from_host_value(&value)?)
 }
 
 pub fn delimiter_push(
     session: &Session,
-    state: Vec<u64>,
+    state: DelimiterState,
     kind: u64,
     offset: u64,
     options: CallOptions,
-) -> Result<Vec<u64>, EmbedError> {
-    let arguments = serde_json::to_string(&vec![json!({"sequence": {"values": state.iter().map(|item| json!({"integer": {"value": item, "type": {"bits": 64, "signed": false}}})).collect::<Vec<_>>()}}), json!({"integer": {"value": kind, "type": {"bits": 64, "signed": false}}}), json!({"integer": {"value": offset, "type": {"bits": 64, "signed": false}}})]).map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
+) -> Result<DelimiterState, EmbedError> {
+    let arguments = serde_json::to_string(&vec![
+        state.host_value(),
+        json!({"integer": {"value": kind, "type": {"bits": 64, "signed": false}}}),
+        json!({"integer": {"value": offset, "type": {"bits": 64, "signed": false}}}),
+    ])
+    .map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
     let output = typed_call(
         session,
         "doctor.scanner.v1",
@@ -5310,19 +5424,17 @@ pub fn delimiter_push(
         options,
     )?;
     let value = returned_value(&output)?;
-    Ok(sequence_values(&value)?
-        .iter()
-        .map(|item| decode_u64(item))
-        .collect::<Result<Vec<_>, _>>()?)
+    Ok(DelimiterState::from_host_value(&value)?)
 }
 
 pub fn delimiter_string_byte(
     session: &Session,
-    state: Vec<u64>,
+    state: DelimiterState,
     value: serde_json::Value,
     options: CallOptions,
-) -> Result<Vec<u64>, EmbedError> {
-    let arguments = serde_json::to_string(&vec![json!({"sequence": {"values": state.iter().map(|item| json!({"integer": {"value": item, "type": {"bits": 64, "signed": false}}})).collect::<Vec<_>>()}}), value]).map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
+) -> Result<DelimiterState, EmbedError> {
+    let arguments = serde_json::to_string(&vec![state.host_value(), value])
+        .map_err(|error| EmbedError::new("binding_encode", error.to_string()))?;
     let output = typed_call(
         session,
         "doctor.scanner.v1",
@@ -5331,10 +5443,7 @@ pub fn delimiter_string_byte(
         options,
     )?;
     let value = returned_value(&output)?;
-    Ok(sequence_values(&value)?
-        .iter()
-        .map(|item| decode_u64(item))
-        .collect::<Result<Vec<_>, _>>()?)
+    Ok(DelimiterState::from_host_value(&value)?)
 }
 
 pub fn delta_ok(

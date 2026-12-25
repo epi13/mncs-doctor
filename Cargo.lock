@@ -486,7 +486,7 @@ dependencies = [
 [[package]]
 name = "mncs-codegen"
 version = "0.1.0"
-source = "git+https://github.com/epi13/mncs-language?rev=58519d2538074fdabb12bbc135284ce972bbaa23#58519d2538074fdabb12bbc135284ce972bbaa23"
+source = "git+https://github.com/epi13/mncs-language?rev=f21522c244a3156254dcf5e2e1179ee81bbc8f2d#f21522c244a3156254dcf5e2e1179ee81bbc8f2d"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -505,7 +505,7 @@ dependencies = [
 [[package]]
 name = "mncs-compiler"
 version = "0.1.0"
-source = "git+https://github.com/epi13/mncs-language?rev=58519d2538074fdabb12bbc135284ce972bbaa23#58519d2538074fdabb12bbc135284ce972bbaa23"
+source = "git+https://github.com/epi13/mncs-language?rev=f21522c244a3156254dcf5e2e1179ee81bbc8f2d#f21522c244a3156254dcf5e2e1179ee81bbc8f2d"
 dependencies = [
  "mncs-codegen",
  "mncs-model",
@@ -530,7 +530,7 @@ dependencies = [
 [[package]]
 name = "mncs-embed"
 version = "0.1.0"
-source = "git+https://github.com/epi13/mncs-language?rev=58519d2538074fdabb12bbc135284ce972bbaa23#58519d2538074fdabb12bbc135284ce972bbaa23"
+source = "git+https://github.com/epi13/mncs-language?rev=f21522c244a3156254dcf5e2e1179ee81bbc8f2d#f21522c244a3156254dcf5e2e1179ee81bbc8f2d"
 dependencies = [
  "mncs-codegen",
  "mncs-compiler",
@@ -543,7 +543,7 @@ dependencies = [
 [[package]]
 name = "mncs-model"
 version = "0.1.0"
-source = "git+https://github.com/epi13/mncs-language?rev=58519d2538074fdabb12bbc135284ce972bbaa23#58519d2538074fdabb12bbc135284ce972bbaa23"
+source = "git+https://github.com/epi13/mncs-language?rev=f21522c244a3156254dcf5e2e1179ee81bbc8f2d#f21522c244a3156254dcf5e2e1179ee81bbc8f2d"
 dependencies = [
  "ed25519-dalek",
  "getrandom",
@@ -557,7 +557,7 @@ dependencies = [
 [[package]]
 name = "mncs-syntax"
 version = "0.1.0"
-source = "git+https://github.com/epi13/mncs-language?rev=58519d2538074fdabb12bbc135284ce972bbaa23#58519d2538074fdabb12bbc135284ce972bbaa23"
+source = "git+https://github.com/epi13/mncs-language?rev=f21522c244a3156254dcf5e2e1179ee81bbc8f2d#f21522c244a3156254dcf5e2e1179ee81bbc8f2d"
 dependencies = [
  "serde",
  "serde_json",
