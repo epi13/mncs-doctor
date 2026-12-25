@@ -9,7 +9,7 @@ module doctor.discovery.v1;
 // spelling and suffix decisions; this module owns the resulting policy.
 use mncs.std.text_scan.v1 as text_scan;
 
-record TextView { bytes: [byte; up_to 64], length: u64 }
+record TextView { bytes: [byte; 64], length: u64 }
 record NameView { prefix: TextView, suffix: TextView }
 
 enum DirectoryName {

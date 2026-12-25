@@ -26,7 +26,7 @@ fn healthy_repo_reports_two_files() {
     assert_eq!(report["command"], "doctor");
     assert!(report["schema_version"].is_string());
     assert_eq!(report["policy"]["engine"], "mncs");
-    assert_eq!(report["policy"]["backend"], "mncs-research-bytecode");
+    assert_eq!(report["policy"]["backend"], "mncs-portable-wasm-mvp");
     let entrypoints = report["policy"]["entrypoints"].as_array().unwrap();
     assert!(entrypoints
         .iter()

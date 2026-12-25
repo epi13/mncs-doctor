@@ -47,16 +47,30 @@ use crate::version::{
 #[path = "generated/doctor_version.rs"]
 pub(crate) mod doctor_version;
 
-const POLICY_STEP_BUDGET: u64 = 32_768;
+#[allow(non_camel_case_types, non_snake_case)]
+#[allow(
+    clippy::deref_addrof,
+    clippy::needless_question_mark,
+    clippy::redundant_closure
+)]
+#[path = "generated/doctor_verify_process.rs"]
+pub(crate) mod doctor_verify_process;
+
+const POLICY_STEP_BUDGET: u64 = 512_000;
 const DELIMITER_STATE_WIDTH: usize = 1_024;
 const DELIMITER_WINDOW_WIDTH: usize = 64;
 const FAMILY_ARTIFACT: &[u8] = include_bytes!("../mncs/doctor/family.backend.json");
+const VERIFY_PROCESS_ARTIFACT: &[u8] =
+    include_bytes!("../mncs/doctor/verify-process.backend.json");
 const DISCOVERY_TEXT_WIDTH: usize = 64;
 
 fn discovery_prefix(value: &str) -> doctor_version::TextView {
     let bytes = value.as_bytes();
+    let mut padded = vec![0u8; DISCOVERY_TEXT_WIDTH];
+    let copied = bytes.len().min(DISCOVERY_TEXT_WIDTH);
+    padded[..copied].copy_from_slice(&bytes[..copied]);
     doctor_version::TextView {
-        bytes: bytes[..bytes.len().min(DISCOVERY_TEXT_WIDTH)].to_vec(),
+        bytes: padded,
         length: bytes.len() as u64,
     }
 }
@@ -64,9 +78,12 @@ fn discovery_prefix(value: &str) -> doctor_version::TextView {
 fn discovery_suffix(value: &str) -> doctor_version::TextView {
     let bytes = value.as_bytes();
     let start = bytes.len().saturating_sub(DISCOVERY_TEXT_WIDTH);
+    let tail = &bytes[start..];
+    let mut padded = vec![0u8; DISCOVERY_TEXT_WIDTH];
+    padded[..tail.len()].copy_from_slice(tail);
     doctor_version::TextView {
-        bytes: bytes[start..].to_vec(),
-        length: bytes.len().saturating_sub(start) as u64,
+        bytes: padded,
+        length: tail.len() as u64,
     }
 }
 
@@ -267,9 +284,11 @@ impl fmt::Display for RuntimeError {
 
 impl std::error::Error for RuntimeError {}
 
-/// One retained session for the complete Doctor policy family.
+/// One retained session for the pure Doctor policy family plus a lazy session
+/// for the process-effect verification module (opened only for `--verify-cmd`).
 pub struct DoctorMncsRuntime {
     session: mncs_embed::Session,
+    verify_process_session: OnceLock<Result<mncs_embed::Session, RuntimeError>>,
     provenance: PolicyProvenance,
     entrypoints: Mutex<Vec<String>>,
 }
@@ -329,6 +348,7 @@ impl DoctorMncsRuntime {
 
         Ok(Self {
             session,
+            verify_process_session: OnceLock::new(),
             provenance: PolicyProvenance {
                 engine: "mncs".to_owned(),
                 profile: POLICY_PROFILE.to_owned(),
@@ -1320,13 +1340,53 @@ impl DoctorMncsRuntime {
         Ok(matches!(verdict, doctor_version::VerificationVerdict::Pass))
     }
 
+    fn verify_process_session(&self) -> Result<&mncs_embed::Session, RuntimeError> {
+        let cell = self.verify_process_session.get_or_init(|| {
+            let actual_sha256 = sha256_hex(VERIFY_PROCESS_ARTIFACT);
+            if actual_sha256 != VERIFY_PROCESS_ARTIFACT_SHA256 {
+                return Err(RuntimeError::new(
+                    "mncs_runtime_artifact",
+                    format!(
+                        "frozen Doctor verify_process artifact digest mismatch: expected {VERIFY_PROCESS_ARTIFACT_SHA256}, found {actual_sha256}"
+                    ),
+                ));
+            }
+            let artifact =
+                mncs_embed::Artifact::from_json(VERIFY_PROCESS_ARTIFACT).map_err(|error| {
+                    RuntimeError::new(
+                        "mncs_runtime_artifact",
+                        format!("frozen Doctor verify_process artifact refused: {error}"),
+                    )
+                })?;
+            if artifact.backend_name() != VERIFY_PROCESS_BACKEND {
+                return Err(RuntimeError::new(
+                    "mncs_runtime_artifact",
+                    format!(
+                        "frozen Doctor verify_process uses backend {}, expected {VERIFY_PROCESS_BACKEND}",
+                        artifact.backend_name()
+                    ),
+                ));
+            }
+            mncs_embed::Session::open(artifact).map_err(|error| {
+                RuntimeError::new(
+                    "mncs_runtime_open",
+                    format!("frozen Doctor verify_process session refused: {error}"),
+                )
+            })
+        });
+        match cell {
+            Ok(session) => Ok(session),
+            Err(error) => Err(error.clone()),
+        }
+    }
+
     /// Execute one verification request through the native Doctor policy and
     /// Stdlib process effect. The host supplies only the bounded launch data;
     /// MNCS builds the process request and classifies its observed outcome.
     pub(crate) fn execute_verification_process(
         &self,
-        input: doctor_version::ProcessInput,
-    ) -> Result<doctor_version::ProcessOutcome, RuntimeError> {
+        input: doctor_verify_process::ProcessInput,
+    ) -> Result<doctor_verify_process::ProcessOutcome, RuntimeError> {
         let program = String::from_utf8(input.program.clone()).map_err(|error| {
             RuntimeError::new(
                 "mncs_process_request",
@@ -1339,7 +1399,8 @@ impl DoctorMncsRuntime {
             locator: program,
             bytes: Vec::new(),
         });
-        let outcome = doctor_version::execute(&self.session, input, options).map_err(|error| {
+        let session = self.verify_process_session()?;
+        let outcome = doctor_verify_process::execute(session, input, options).map_err(|error| {
             RuntimeError::new(
                 "mncs_process_execution",
                 format!("native process verification failed: {error}"),
@@ -1404,6 +1465,8 @@ fn policy_identity_material() -> Vec<u8> {
         POLICY_BACKEND.as_bytes(),
         MNCS_LANGUAGE_REV.as_bytes(),
         FAMILY_ARTIFACT_SHA256.as_bytes(),
+        VERIFY_PROCESS_BACKEND.as_bytes(),
+        VERIFY_PROCESS_ARTIFACT_SHA256.as_bytes(),
         SOURCE_HASH_BACKEND.as_bytes(),
         SOURCE_HASH_ARTIFACT_FILE_SHA256.as_bytes(),
         FAMILY_SOURCE_SHA256.as_bytes(),
@@ -1608,56 +1671,59 @@ mod tests {
     #[test]
     fn native_process_verdict_preserves_exit_deadline_and_unknown_states() {
         let runtime = DoctorMncsRuntime::new().expect("production policy runtime");
+        let vp_session = runtime
+            .verify_process_session()
+            .expect("lazy verify_process session");
         let cases = [
             (
-                doctor_version::StatusInput {
+                doctor_verify_process::StatusInput {
                     exit_code: 0,
                     has_exit_code: true,
                     success: true,
                     timed_out: false,
                 },
-                doctor_version::ProcessVerdict::Pass,
+                doctor_verify_process::ProcessVerdict::Pass,
             ),
             (
-                doctor_version::StatusInput {
+                doctor_verify_process::StatusInput {
                     exit_code: 7,
                     has_exit_code: true,
                     success: false,
                     timed_out: false,
                 },
-                doctor_version::ProcessVerdict::Fail,
+                doctor_verify_process::ProcessVerdict::Fail,
             ),
             (
-                doctor_version::StatusInput {
+                doctor_verify_process::StatusInput {
                     exit_code: 137,
                     has_exit_code: true,
                     success: false,
                     timed_out: true,
                 },
-                doctor_version::ProcessVerdict::TimedOut,
+                doctor_verify_process::ProcessVerdict::TimedOut,
             ),
             (
-                doctor_version::StatusInput {
+                doctor_verify_process::StatusInput {
                     exit_code: 0,
                     has_exit_code: false,
                     success: false,
                     timed_out: false,
                 },
-                doctor_version::ProcessVerdict::Unknown,
+                doctor_verify_process::ProcessVerdict::Unknown,
             ),
             (
-                doctor_version::StatusInput {
+                doctor_verify_process::StatusInput {
                     exit_code: 0,
                     has_exit_code: true,
                     success: false,
                     timed_out: false,
                 },
-                doctor_version::ProcessVerdict::Unknown,
+                doctor_verify_process::ProcessVerdict::Unknown,
             ),
         ];
         for (input, expected) in cases {
-            let actual = doctor_version::classify_process_verdict(
-                &runtime.session,
+            let actual = doctor_verify_process::classify_process_verdict(
+                vp_session,
                 input,
                 mncs_embed::CallOptions::budgeted(POLICY_STEP_BUDGET),
             )

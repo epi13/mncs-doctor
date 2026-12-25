@@ -35,8 +35,16 @@ trap 'rm -rf -- "$tmp_dir"' EXIT
 MNCS_LIBRARY_PATH="$library_path" \
   "$mncs_bin" compile "$repo_root/mncs/doctor_family.mncs" \
   --emit backend \
-  --target mncs-research-bytecode \
+  --target mncs-portable-wasm-mvp \
   --output-dir "$tmp_dir" >/dev/null
+
+vp_dir="$tmp_dir/verify-process"
+mkdir -p "$vp_dir"
+MNCS_LIBRARY_PATH="$library_path" \
+  "$mncs_bin" compile "$repo_root/mncs/doctor/verify_process.mncs" \
+  --emit backend \
+  --target mncs-research-bytecode \
+  --output-dir "$vp_dir" >/dev/null
 
 MNCS_LIBRARY_PATH="$library_path" \
   "$mncs_bin" abi "$repo_root/mncs/doctor_family.mncs" >"$tmp_dir/doctor.abi.json"
@@ -46,14 +54,23 @@ python3 "$language_root/scripts/generate_host_bindings.py" \
   --output "$tmp_dir/doctor_version.rs"
 rustfmt --edition 2021 --config-path "$repo_root/rustfmt.toml" \
   "$tmp_dir/doctor_version.rs"
-python3 - "$tmp_dir/doctor_version.rs" "$repo_root/src/generated/doctor_version.rs" <<'PY'
+
+MNCS_LIBRARY_PATH="$library_path" \
+  "$mncs_bin" abi "$repo_root/mncs/doctor/verify_process.mncs" >"$tmp_dir/verify_process.abi.json"
+python3 "$language_root/scripts/generate_host_bindings.py" \
+  --abi "$tmp_dir/verify_process.abi.json" \
+  --language rust \
+  --output "$tmp_dir/doctor_verify_process.rs"
+rustfmt --edition 2021 --config-path "$repo_root/rustfmt.toml" \
+  "$tmp_dir/doctor_verify_process.rs"
+
+python3 - "$tmp_dir/doctor_version.rs" "$repo_root/src/generated/doctor_version.rs" \
+  "$tmp_dir/doctor_verify_process.rs" "$repo_root/src/generated/doctor_verify_process.rs" <<'PY'
 import pathlib
 import re
 import shutil
 import sys
 
-generated = pathlib.Path(sys.argv[1])
-current = pathlib.Path(sys.argv[2])
 identity_pattern = re.compile(
     r'pub const INTERFACE_IDENTITY:\s*&str\s*=\s*"([0-9a-f]{64})"'
 )
@@ -64,17 +81,21 @@ def interface_identity(path):
         raise SystemExit(f"generated host binding has no interface identity: {path}")
     return match.group(1)
 
-if not current.exists() or interface_identity(generated) != interface_identity(current):
-    shutil.copyfile(generated, current)
+for src, dst in ((sys.argv[1], sys.argv[2]), (sys.argv[3], sys.argv[4])):
+    generated = pathlib.Path(src)
+    current = pathlib.Path(dst)
+    if not current.exists() or interface_identity(generated) != interface_identity(current):
+        shutil.copyfile(generated, current)
 PY
 
 cp "$tmp_dir/backend.json" "$repo_root/mncs/doctor/family.backend.json"
+cp "$vp_dir/backend.json" "$repo_root/mncs/doctor/verify-process.backend.json"
 execute_output="$tmp_dir/execute.json"
 "$mncs_bin" experiment execute "$repo_root/mncs/doctor/family.backend.json" \
   "$repo_root/fixtures/backend/family-corpus.json" >"$execute_output"
 jq -e 'all(.[]; .status == "returned" and .expectation_met == true)' \
   "$execute_output" >/dev/null
-sha256sum "$repo_root/mncs/doctor/family.backend.json"
+sha256sum "$repo_root/mncs/doctor/family.backend.json" "$repo_root/mncs/doctor/verify-process.backend.json"
 
 # Doctor uses the canonical Stdlib stream implementation for source
 # provenance. Keep its artifact separate so health-epoch hits do not need to
@@ -97,25 +118,29 @@ jq -e 'all(.[]; .status == "returned" and .expectation_met == true)' \
 # passed its execution corpus. Updating only after both corpus checks prevents
 # a failed freeze from blessing an unverified family artifact.
 python3 - "$repo_root/mncs/doctor/source-hash-inputs.json" \
-  "$repo_root/mncs/doctor/family.backend.json" <<'PY'
+  "$repo_root/mncs/doctor/family.backend.json" \
+  "$repo_root/mncs/doctor/verify-process.backend.json" <<'PY'
 import hashlib
 import pathlib
 import re
 import sys
 
 manifest = pathlib.Path(sys.argv[1])
-artifact = pathlib.Path(sys.argv[2])
-digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
 text = manifest.read_text(encoding="utf-8")
-updated, count = re.subn(
-    r'("family_artifact_sha256"\s*:\s*")[0-9a-f]{64}',
-    lambda match: f"{match.group(1)}{digest}",
-    text,
-    count=1,
-)
-if count != 1:
-    raise SystemExit("source hash manifest has no unique family artifact pin")
-manifest.write_text(updated, encoding="utf-8")
+for key, art_path in (
+    ("family_artifact_sha256", pathlib.Path(sys.argv[2])),
+    ("verify_process_artifact_sha256", pathlib.Path(sys.argv[3])),
+):
+    digest = hashlib.sha256(art_path.read_bytes()).hexdigest()
+    text, count = re.subn(
+        rf'("{key}"\s*:\s*")[0-9a-f]{{64}}',
+        lambda match: f"{match.group(1)}{digest}",
+        text,
+        count=1,
+    )
+    if count != 1:
+        raise SystemExit(f"source hash manifest has no unique {key} pin")
+manifest.write_text(text, encoding="utf-8")
 PY
 
 sha256sum "$repo_root/mncs/doctor/source-sha256.backend.json"

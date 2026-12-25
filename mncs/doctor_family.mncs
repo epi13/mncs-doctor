@@ -15,16 +15,22 @@ use doctor.remediate.v1 as remediate;
 use doctor.scanner.v1 as scanner;
 use doctor.transaction.v1 as transaction;
 use doctor.verify.v1 as verify;
-use doctor.verify_process.v1 as verify_process;
 use doctor.version.v1 as version;
 
 fn discovery_code() -> (result: discovery.FileClass) {
+    let f0: [byte; 64] = [0; 64];
+    let f1: [byte; 64] = replace(replace(replace(replace(replace(replace(replace(f0,
+        0, 99), 1, 97), 2, 110), 3, 100), 4, 105), 5, 100), 6, 97);
+    let f2: [byte; 64] = replace(replace(replace(replace(replace(replace(replace(f1,
+        7, 116), 8, 101), 9, 46), 10, 109), 11, 110), 12, 99), 13, 115);
     let filename: discovery.TextView = discovery.TextView {
-        bytes: [99, 97, 110, 100, 105, 100, 97, 116, 101, 46, 109, 110, 99, 115],
+        bytes: f2,
         length: 14,
     };
+    let e0: [byte; 64] = [0; 64];
+    let e1: [byte; 64] = replace(replace(replace(replace(e0, 0, 109), 1, 110), 2, 99), 3, 115);
     let extension: discovery.TextView = discovery.TextView {
-        bytes: [109, 110, 99, 115],
+        bytes: e1,
         length: 4,
     };
     let name: discovery.NameView = discovery.NameView {
@@ -107,15 +113,6 @@ fn verify_code() -> (result: verify.VerificationVerdict) {
         delta: verify.VerificationVerdict.Pass,
         idempotent: true,
         external_pass: true,
-    });
-}
-
-fn verify_process_code() -> (result: verify_process.ProcessVerdict) {
-    return verify_process.classify_process_verdict(verify_process.StatusInput {
-        exit_code: 0,
-        has_exit_code: true,
-        success: true,
-        timed_out: false
     });
 }
 

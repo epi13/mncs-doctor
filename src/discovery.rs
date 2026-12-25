@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -396,6 +396,68 @@ impl Inventory {
             epoch_digest: None,
         }
     }
+}
+
+/// Stat fingerprint for one inventoried source. Identical bytes with an
+/// unchanged device/inode/size/ctime/mtime tuple validate; anything else
+/// forces a fresh read and scan in the incremental inventory cache.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceMetadata {
+    pub len: u64,
+    pub modified_seconds: Option<u64>,
+    pub modified_nanos: Option<u32>,
+    #[serde(default)]
+    pub device: Option<u64>,
+    #[serde(default)]
+    pub inode: Option<u64>,
+    #[serde(default)]
+    pub change_seconds: Option<i64>,
+    #[serde(default)]
+    pub change_nanos: Option<i64>,
+}
+
+/// Stat one source path (symlinks followed, matching byte acquisition).
+pub fn source_metadata(path: &Path) -> Result<SourceMetadata, String> {
+    let metadata = std::fs::metadata(path)
+        .map_err(|error| format!("cannot stat source {}: {error}", path.display()))?;
+    let modified = metadata.modified().ok().and_then(|value| {
+        value
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|duration| (duration.as_secs(), duration.subsec_nanos()))
+    });
+    Ok(SourceMetadata {
+        len: metadata.len(),
+        modified_seconds: modified.map(|value| value.0),
+        modified_nanos: modified.map(|value| value.1),
+        #[cfg(unix)]
+        device: Some(metadata.dev()),
+        #[cfg(not(unix))]
+        device: None,
+        #[cfg(unix)]
+        inode: Some(metadata.ino()),
+        #[cfg(not(unix))]
+        inode: None,
+        #[cfg(unix)]
+        change_seconds: Some(metadata.ctime()),
+        #[cfg(not(unix))]
+        change_seconds: None,
+        #[cfg(unix)]
+        change_nanos: Some(metadata.ctime_nsec()),
+        #[cfg(not(unix))]
+        change_nanos: None,
+    })
+}
+
+/// Stat every inventoried source, keyed by slash-separated relative path.
+pub fn inventory_source_metadata(
+    inventory: &Inventory,
+) -> Result<BTreeMap<String, SourceMetadata>, String> {
+    inventory
+        .sources
+        .iter()
+        .map(|source| Ok((source.relative.clone(), source_metadata(&source.path)?)))
+        .collect()
 }
 
 /// Aggregate inventory counts.

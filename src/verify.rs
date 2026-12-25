@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::diagnostics::{LanguageBackend, Severity};
 use crate::discovery::SourceFile;
-use crate::mncs_runtime::{doctor_version, DoctorMncsRuntime};
+use crate::mncs_runtime::{doctor_verify_process, DoctorMncsRuntime};
 
 const PROCESS_ARGUMENT_LIMIT: usize = 256;
 const PROCESS_ARGUMENT_BYTES: usize = 1024;
@@ -83,10 +83,10 @@ pub fn run_external(argv: &[String], cwd: &Path) -> ExternalCheck {
         .then(|| i32::try_from(outcome.exit_code).ok())
         .flatten();
     let verdict = match outcome.verdict {
-        doctor_version::ProcessVerdict::Pass => ExternalCheckVerdict::Pass,
-        doctor_version::ProcessVerdict::Fail => ExternalCheckVerdict::Fail,
-        doctor_version::ProcessVerdict::TimedOut => ExternalCheckVerdict::TimedOut,
-        doctor_version::ProcessVerdict::Unknown => ExternalCheckVerdict::Unknown,
+        doctor_verify_process::ProcessVerdict::Pass => ExternalCheckVerdict::Pass,
+        doctor_verify_process::ProcessVerdict::Fail => ExternalCheckVerdict::Fail,
+        doctor_verify_process::ProcessVerdict::TimedOut => ExternalCheckVerdict::TimedOut,
+        doctor_verify_process::ProcessVerdict::Unknown => ExternalCheckVerdict::Unknown,
     };
     let stdout = String::from_utf8_lossy(&outcome.stdout);
     let stderr = String::from_utf8_lossy(&outcome.stderr);
@@ -142,7 +142,10 @@ fn unknown_external_check(command: String, error: &str) -> ExternalCheck {
     }
 }
 
-fn process_input(argv: &[String], cwd: &Path) -> Result<doctor_version::ProcessInput, String> {
+fn process_input(
+    argv: &[String],
+    cwd: &Path,
+) -> Result<doctor_verify_process::ProcessInput, String> {
     let requested_program = argv.first().ok_or_else(|| "empty command".to_owned())?;
     let program = resolve_executable(requested_program, cwd)?;
     let program = program.as_bytes();
@@ -194,7 +197,7 @@ fn process_input(argv: &[String], cwd: &Path) -> Result<doctor_version::ProcessI
         ));
     }
 
-    Ok(doctor_version::ProcessInput {
+    Ok(doctor_verify_process::ProcessInput {
         program: program.to_vec(),
         arguments: arguments
             .iter()
@@ -269,7 +272,7 @@ fn is_executable_file(path: &Path) -> bool {
 fn process_environment_entry(
     key: OsString,
     value: OsString,
-) -> Result<doctor_version::EnvironmentEntry, String> {
+) -> Result<doctor_verify_process::EnvironmentEntry, String> {
     let key = key
         .into_string()
         .map_err(|_| "process environment contains a non-UTF-8 key".to_owned())?;
@@ -286,7 +289,7 @@ fn process_environment_entry(
             "process environment value exceeds the {PROCESS_ENVIRONMENT_VALUE_BYTES}-byte MNCS process limit"
         ));
     }
-    Ok(doctor_version::EnvironmentEntry {
+    Ok(doctor_verify_process::EnvironmentEntry {
         key: key.into_bytes(),
         value: value.into_bytes(),
     })

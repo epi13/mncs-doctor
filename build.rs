@@ -47,6 +47,11 @@ fn run() -> Result<(), String> {
     let family_module = string_field(&manifest, "family_module")?;
     let family_artifact_path = relative_path(&root, string_field(&manifest, "family_artifact")?)?;
     let expected_family_artifact_sha256 = string_field(&manifest, "family_artifact_sha256")?;
+    let verify_process_backend = string_field(&manifest, "verify_process_backend")?;
+    let verify_process_artifact_path =
+        relative_path(&root, string_field(&manifest, "verify_process_artifact")?)?;
+    let expected_verify_process_artifact_sha256 =
+        string_field(&manifest, "verify_process_artifact_sha256")?;
     let digest_module = string_field(&manifest, "digest_module")?;
     let digest_backend = string_field(&manifest, "digest_backend")?;
     let digest_artifact_path = relative_path(&root, string_field(&manifest, "digest_artifact")?)?;
@@ -73,9 +78,14 @@ fn run() -> Result<(), String> {
         ));
     }
     let family_artifact = read_input(&family_artifact_path)?;
+    let verify_process_artifact = read_input(&verify_process_artifact_path)?;
     let digest_artifact_bytes = read_input(&digest_artifact_path)?;
     println!("cargo:rerun-if-changed={}", family_source_path.display());
     println!("cargo:rerun-if-changed={}", family_artifact_path.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        verify_process_artifact_path.display()
+    );
     println!("cargo:rerun-if-changed={}", digest_artifact_path.display());
 
     let actual_family_artifact_sha256 = mncs_model::sha256_hex(&family_artifact);
@@ -84,9 +94,15 @@ fn run() -> Result<(), String> {
             "Doctor family artifact pin mismatch: expected {expected_family_artifact_sha256}, found {actual_family_artifact_sha256}"
         ));
     }
+    let actual_verify_process_artifact_sha256 = mncs_model::sha256_hex(&verify_process_artifact);
+    if actual_verify_process_artifact_sha256 != expected_verify_process_artifact_sha256 {
+        return Err(format!(
+            "Doctor verify_process artifact pin mismatch: expected {expected_verify_process_artifact_sha256}, found {actual_verify_process_artifact_sha256}"
+        ));
+    }
     let family_artifact_value: Value = serde_json::from_slice(&family_artifact)
         .map_err(|error| format!("parse Doctor family artifact module bindings: {error}"))?;
-    let artifact_modules = family_artifact_value
+    let mut artifact_modules = family_artifact_value
         .get("callable_bindings")
         .and_then(Value::as_array)
         .ok_or_else(|| "Doctor family artifact has no callable_bindings array".to_owned())?
@@ -95,6 +111,18 @@ fn run() -> Result<(), String> {
         .filter(|module| module.starts_with("doctor."))
         .map(str::to_owned)
         .collect::<BTreeSet<_>>();
+    let vp_artifact_value: Value = serde_json::from_slice(&verify_process_artifact)
+        .map_err(|error| format!("parse Doctor verify_process artifact module bindings: {error}"))?;
+    for module in vp_artifact_value
+        .get("callable_bindings")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "Doctor verify_process artifact has no callable_bindings array".to_owned())?
+        .iter()
+        .filter_map(|binding| binding.get("module").and_then(Value::as_str))
+        .filter(|module| module.starts_with("doctor."))
+    {
+        artifact_modules.insert(module.to_owned());
+    }
     let actual_digest_file_sha256 = mncs_model::sha256_hex(&digest_artifact_bytes);
     if actual_digest_file_sha256 != expected_digest_file_sha256 {
         return Err(format!(
@@ -174,6 +202,8 @@ fn run() -> Result<(), String> {
         policy_backend,
         language_revision,
         expected_family_artifact_sha256,
+        verify_process_backend,
+        expected_verify_process_artifact_sha256,
         digest_backend,
         expected_digest_file_sha256,
         &family_source_sha256,
@@ -209,6 +239,18 @@ fn run() -> Result<(), String> {
         generated,
         "const FAMILY_ARTIFACT_SHA256: &str = {:?};",
         expected_family_artifact_sha256
+    )
+    .unwrap();
+    writeln!(
+        generated,
+        "pub const VERIFY_PROCESS_BACKEND: &str = {:?};",
+        verify_process_backend
+    )
+    .unwrap();
+    writeln!(
+        generated,
+        "const VERIFY_PROCESS_ARTIFACT_SHA256: &str = {:?};",
+        expected_verify_process_artifact_sha256
     )
     .unwrap();
     writeln!(

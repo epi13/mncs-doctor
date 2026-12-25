@@ -90,17 +90,124 @@ pub fn probe_toolchain() -> ToolchainStatus {
     probe_toolchain_at(None)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BinaryProbeSnapshot {
+    schema_version: String,
+    key: String,
+    rust_cli: Option<ToolInfo>,
+    family_cli: Option<ToolInfo>,
+    cargo: Option<ToolInfo>,
+    forge: Option<ToolInfo>,
+    ravel: Option<ToolInfo>,
+    test_provider: Option<ToolInfo>,
+    debug_provider: Option<ToolInfo>,
+    debug_protocol: Option<ProtocolCompatibility>,
+}
+
+const BINARY_PROBE_CACHE_SCHEMA: &str = "mncs.doctor.toolchain-binary-probe/1";
+
+fn binary_probe_cache_key() -> String {
+    use sha2::{Digest, Sha256};
+
+    let presence = presence_facts();
+    let mut hasher = Sha256::new();
+    hasher.update(BINARY_PROBE_CACHE_SCHEMA.as_bytes());
+    hasher.update([0]);
+    if let Ok(encoded) = serde_json::to_vec(&presence) {
+        hasher.update(&encoded);
+    }
+    for opt in [
+        presence.rust_cli_path.as_deref(),
+        presence.family_cli_path.as_deref(),
+        presence.cargo_path.as_deref(),
+        presence.forge_path.as_deref(),
+        presence.ravel_path.as_deref(),
+        presence.test_provider_path.as_deref(),
+        presence.debug_provider_path.as_deref(),
+    ] {
+        hasher.update([0xff]);
+        if let Some(p) = opt {
+            if let Ok(meta) = crate::discovery::source_metadata(std::path::Path::new(p)) {
+                if let Ok(m) = serde_json::to_vec(&meta) {
+                    hasher.update(&m);
+                }
+            }
+        }
+    }
+    format!("{:x}", hasher.finalize())
+}
+
+fn binary_probe_cache_path() -> Option<PathBuf> {
+    if std::env::var_os("MNCS_DOCTOR_DISABLE_TOOLCHAIN_CACHE").is_some() {
+        return None;
+    }
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
+    Some(base.join("mncs-doctor").join("toolchain-binary-probe-v1.json"))
+}
+
+fn load_cached_binary_probes(key: &str) -> Option<BinaryProbeSnapshot> {
+    let path = binary_probe_cache_path()?;
+    let bytes = std::fs::read(path).ok()?;
+    let snap: BinaryProbeSnapshot = serde_json::from_slice(&bytes).ok()?;
+    if snap.schema_version == BINARY_PROBE_CACHE_SCHEMA && snap.key == key {
+        Some(snap)
+    } else {
+        None
+    }
+}
+
+fn save_cached_binary_probes(snap: &BinaryProbeSnapshot) {
+    let Some(path) = binary_probe_cache_path() else {
+        return;
+    };
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if std::fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let Ok(bytes) = serde_json::to_vec(snap) else {
+        return;
+    };
+    let tmp = parent.join(format!(".toolchain-probe-{}.tmp", std::process::id()));
+    if std::fs::write(&tmp, bytes).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
 /// Probe the local toolchain with a project root so language knowledge is
 /// resolved from the same authoritative index used by the project.
 pub fn probe_toolchain_at(root: Option<&std::path::Path>) -> ToolchainStatus {
-    let rust_cli = find_rust_cli().and_then(|exe| probe_rust_cli(&exe));
-    let family_cli = probe_family_cli();
-    let test_provider = probe_component("MNCS_TEST_BIN", "mncs-test");
-    let debug_path = component_path("MNCS_DEBUG_BIN", "mncs-debug");
-    let debug_provider = debug_path
-        .as_ref()
-        .and_then(|path| probe_path(path, "mncs-debug"));
-    let debug_protocol = debug_path.as_ref().map(probe_debug_protocol);
+    let probe_key = binary_probe_cache_key();
+    let binaries = if let Some(cached) = load_cached_binary_probes(&probe_key) {
+        cached
+    } else {
+        let rust_cli = find_rust_cli().and_then(|exe| probe_rust_cli(&exe));
+        let family_cli = probe_family_cli();
+        let test_provider = probe_component("MNCS_TEST_BIN", "mncs-test");
+        let debug_path = component_path("MNCS_DEBUG_BIN", "mncs-debug");
+        let debug_provider = debug_path
+            .as_ref()
+            .and_then(|path| probe_path(path, "mncs-debug"));
+        let debug_protocol = debug_path.as_ref().map(probe_debug_protocol);
+        let snap = BinaryProbeSnapshot {
+            schema_version: BINARY_PROBE_CACHE_SCHEMA.to_owned(),
+            key: probe_key,
+            rust_cli,
+            family_cli,
+            cargo: probe_simple("cargo", &["--version"]),
+            forge: probe_simple("mncs-forge", &["--version"]),
+            ravel: probe_simple("ravel", &["--version"]),
+            test_provider,
+            debug_provider,
+            debug_protocol,
+        };
+        save_cached_binary_probes(&snap);
+        snap
+    };
     let actions_provider = std::env::var_os("MNCS_ACTIONS_ROOT")
         .map(PathBuf::from)
         .filter(|path| path.is_dir())
@@ -123,15 +230,15 @@ pub fn probe_toolchain_at(root: Option<&std::path::Path>) -> ToolchainStatus {
         .and_then(|status| status.current_profile.clone())
         .or_else(|| Some(crate::version::current_version().short()));
     ToolchainStatus {
-        rust_cli,
-        family_cli,
-        cargo: probe_simple("cargo", &["--version"]),
-        forge: probe_simple("mncs-forge", &["--version"]),
-        ravel: probe_simple("ravel", &["--version"]),
-        test_provider,
-        debug_provider,
+        rust_cli: binaries.rust_cli,
+        family_cli: binaries.family_cli,
+        cargo: binaries.cargo,
+        forge: binaries.forge,
+        ravel: binaries.ravel,
+        test_provider: binaries.test_provider,
+        debug_provider: binaries.debug_provider,
         actions_provider,
-        debug_protocol,
+        debug_protocol: binaries.debug_protocol,
         current_profile,
         language_knowledge,
         architecture_knowledge,
