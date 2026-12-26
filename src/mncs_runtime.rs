@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -60,8 +60,7 @@ const POLICY_STEP_BUDGET: u64 = 512_000;
 const DELIMITER_STEP_BUDGET: u64 = 16_000_000;
 const DELIMITER_WINDOW_WIDTH: usize = 1_024;
 const FAMILY_ARTIFACT: &[u8] = include_bytes!("../mncs/doctor/family.backend.json");
-const VERIFY_PROCESS_ARTIFACT: &[u8] =
-    include_bytes!("../mncs/doctor/verify-process.backend.json");
+const VERIFY_PROCESS_ARTIFACT: &[u8] = include_bytes!("../mncs/doctor/verify-process.backend.json");
 const DISCOVERY_TEXT_WIDTH: usize = 64;
 
 fn discovery_prefix(value: &str) -> doctor_version::TextView {
@@ -287,8 +286,8 @@ impl std::error::Error for RuntimeError {}
 /// One retained session for the pure Doctor policy family plus a lazy session
 /// for the process-effect verification module (opened only for `--verify-cmd`).
 pub struct DoctorMncsRuntime {
-    session: mncs_embed::Session,
-    verify_process_session: OnceLock<Result<mncs_embed::Session, RuntimeError>>,
+    session: Arc<mncs_embed::Session>,
+    verify_process_session: Arc<OnceLock<Result<mncs_embed::Session, RuntimeError>>>,
     provenance: PolicyProvenance,
     entrypoints: Mutex<Vec<String>>,
 }
@@ -347,8 +346,8 @@ impl DoctorMncsRuntime {
         }
 
         Ok(Self {
-            session,
-            verify_process_session: OnceLock::new(),
+            session: Arc::new(session),
+            verify_process_session: Arc::default(),
             provenance: PolicyProvenance {
                 engine: "mncs".to_owned(),
                 profile: POLICY_PROFILE.to_owned(),
@@ -511,6 +510,29 @@ impl DoctorMncsRuntime {
             resolved: decision.resolved,
             value_too_long: decision.value_too_long,
         })
+    }
+
+    /// Share the admitted execution sessions while recording a worker's calls
+    /// separately. The coordinator appends successful traces in source order.
+    pub fn fork_trace(&self) -> Self {
+        Self {
+            session: self.session.clone(),
+            verify_process_session: self.verify_process_session.clone(),
+            provenance: self.provenance.clone(),
+            entrypoints: Mutex::default(),
+        }
+    }
+
+    pub fn append_trace(&self, worker: Self) -> Result<(), RuntimeError> {
+        let trace_error = || RuntimeError::new("mncs_runtime_trace", "entrypoint trace poisoned");
+        let worker_trace = worker.entrypoints.into_inner().map_err(|_| trace_error())?;
+        let mut trace = self.entrypoints.lock().map_err(|_| trace_error())?;
+        for entrypoint in worker_trace {
+            if !trace.contains(&entrypoint) {
+                trace.push(entrypoint);
+            }
+        }
+        Ok(())
     }
 
     /// Snapshot provenance, including entrypoints successfully executed so

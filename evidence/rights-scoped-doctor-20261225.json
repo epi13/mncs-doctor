@@ -1,0 +1,215 @@
+{
+  "workload": "Doctor fresh-process scoped health check over both rights programs",
+  "date_utc": "2026-12-26",
+  "doctor_baseline": "a6690467d29c8853028f5edba4e845894d9043ee",
+  "rights_repository_revision": "6e9a3781ad433d7fbccef9f6227090c98e22bd9c",
+  "rights_root": "/home/epi13/Documents/Projects/mncs-rights-provenance",
+  "cli": [
+    "mncs-doctor",
+    "doctor",
+    "--root",
+    "/home/epi13/Documents/Projects/mncs-rights-provenance",
+    "--json",
+    "--changed-path",
+    "language/rights_partition.mncs",
+    "--changed-path",
+    "language/rights_relations.mncs"
+  ],
+  "host": {
+    "cpu": "Intel Core i7-9700, eight logical CPUs available",
+    "architecture": "x86_64",
+    "rustc": "1.99.1 (58cf8f9c3 2026-10-13)",
+    "build": "cargo build --release --offline; opt-level=2; repository Cargo.lock",
+    "clock": "Python time.perf_counter_ns around subprocess.run, including process startup, JSON writes and process exit",
+    "configuration": "Default Doctor toolchain resolution and binary-probe cache. One untimed-for-summary invocation before the final sample. Each sample launches a new process. First sample series and final series occurred at different times on the same host."
+  },
+  "environment": {
+    "project": "mncs-doctor",
+    "configuration": "mncs-doctor-project-development",
+    "session": "ses_1664a790d763c3d5",
+    "intent": "int_d2df755c47ae58b3",
+    "worktree": "perf/rights-live-scoped-20261225",
+    "readiness": "degraded, 15 unknown optional capabilities, zero required unavailable or unknown"
+  },
+  "authority": {
+    "policy_backend": "mncs-portable-wasm-mvp",
+    "family_artifact_file_sha256": "a2c72a3b8093aabba74dfc8592c01683b264e3cd38db90d3efca84acef89855c",
+    "policy_identity": "mncs:compiler:backend-artifact:c8226708c76323f01890d68e13358cb7c2ec1699fbcf4749cc2c0d0f438baba4",
+    "embedded_language_revision": "f21522c244a3156254dcf5e2e1179ee81bbc8f2d",
+    "workspace_language_revision": "af1839c961086edc5061086c7b5070bdfcedfb32",
+    "workspace_commons_revision": "b3b55f69f86c397ca65a2b9b4c20e8e83d3dd99b",
+    "workspace_stdlib_revision": "7f1d3bae9ab676c45b73811cdb2e5827658c69ff"
+  },
+  "baseline_process_ms": [
+    821.85,
+    788.36,
+    778.96,
+    793.17,
+    795.39
+  ],
+  "baseline_median_ms": 793.17,
+  "first_parallel_candidate_ms": [
+    [
+      1743.29,
+      0,
+      "cache_invalid:MNCS discovery policy changed"
+    ],
+    [
+      375.07,
+      0,
+      "changed_path"
+    ],
+    [
+      358.67,
+      0,
+      "changed_path"
+    ],
+    [
+      374.12,
+      0,
+      "changed_path"
+    ],
+    [
+      366.26,
+      0,
+      "changed_path"
+    ],
+    [
+      370.54,
+      0,
+      "changed_path"
+    ],
+    [
+      362.66,
+      0,
+      "changed_path"
+    ],
+    [
+      361.63,
+      0,
+      "changed_path"
+    ],
+    [
+      382.44,
+      0,
+      "changed_path"
+    ],
+    [
+      370.39,
+      0,
+      "changed_path"
+    ],
+    [
+      372.78,
+      0,
+      "changed_path"
+    ],
+    [
+      424.16,
+      0,
+      "changed_path"
+    ],
+    [
+      363.28,
+      0,
+      "changed_path"
+    ]
+  ],
+  "final_release": {
+    "warmup_ms": 356.01,
+    "warm_ms": [
+      350.16,
+      347.61,
+      334.36,
+      326.34,
+      332.0,
+      326.06,
+      322.65,
+      328.27,
+      335.0,
+      328.71,
+      331.73,
+      326.32,
+      329.7,
+      322.8,
+      329.15
+    ],
+    "median_ms": 329.15,
+    "serial_ms": 481.34,
+    "concurrent_ms": [
+      369.79,
+      404.4,
+      358.95,
+      377.21
+    ],
+    "concurrency_same_complete_report": true,
+    "serial_same_complete_report": true,
+    "freshness": {
+      "cold_ms": 349.59,
+      "mutated_exit": 2,
+      "mutated_offset": 3301,
+      "mutated_ms": 333.16,
+      "restored_exit": 0,
+      "new_file_topology_invalidated": true,
+      "restored_ms": 392.4
+    },
+    "binary_sha256": "e0be9366dc25c8852444c10a6622a0cec67f17e3c373d80d3e6c0fa29851e188",
+    "source_sha256": {
+      "language/rights_partition.mncs": "c15241c48ba643e3561e007a3f488b14c6471b069cc939b25db3cf71ac031748",
+      "language/rights_relations.mncs": "82ed18b378d0ec01187a66686c6f0b8d894ba6f051bbfbcfcd0bd92bbb48b95c"
+    },
+    "inventory": {
+      "files_checked": 2,
+      "manifests": 0,
+      "skipped_dirs": 10,
+      "total_bytes": 5977,
+      "files_reused": 16,
+      "files_rescanned": 2,
+      "directories_revalidated": 34,
+      "topology_reused": true,
+      "topology_invalidated": false,
+      "cache_identity": "3a19d4b55b0f235026785fe32c0de185f7ec8fda78e2e48afdb9cb14a0586895",
+      "topology_identity": "dea04d916e488b9026b862ebcdc7f4a9b6a549a33ff046ff385539c0922eb61f",
+      "invalidation_reason": "changed_path",
+      "epoch_reused": false
+    },
+    "entrypoints": [
+      "doctor.scanner.v1::stream_init",
+      "doctor.scanner.v1::stream_feed",
+      "doctor.scanner.v1::stream_finish",
+      "doctor.scanner.v1::delimiter_init",
+      "doctor.scanner.v1::delimiter_feed",
+      "doctor.scanner.v1::delimiter_finish",
+      "doctor.version.v1::classify",
+      "doctor.architecture.v1::check_model",
+      "doctor.health.v1::encoding_severities",
+      "doctor.health.v1::check_status_with_skip",
+      "doctor.health.v1::overall",
+      "doctor.report.v1::exit_for"
+    ]
+  },
+  "warm_threshold_ms": 500,
+  "warm_samples_below_threshold": 15,
+  "validation": {
+    "cargo_test_release": {
+      "passed": 170,
+      "failed": 0,
+      "command": "MNCS_CLI=/home/epi13/Documents/Projects/mncs-language/target/release/mncs cargo test --locked --offline --release"
+    },
+    "projection_toolchain_tests": 18,
+    "clippy_all_targets_deny_warnings": "passed",
+    "git_diff_check": "passed",
+    "formatting": "Changed Rust files pass rustfmt. Under installed Rust 1.99.1, cargo fmt --check reports existing style differences in build.rs, src/toolchain.rs and tests/compact_policy_runtime.rs. Baseline check had those same files and two additional files."
+  },
+  "interpretation": [
+    "Every warm process rescanned the two selected files, reused 16 unselected inventory entries, restated their metadata, and enumerated 34 recorded directories. Health, scanner and report policies ran on each call. Eight checks and file diagnostics match baseline. Native discovery classification runs again after a topology change.",
+    "Final single-worker check used taskset on one CPU. Four concurrent clients targeted the same checkout/cache. Both tests matched the complete warm parallel JSON report.",
+    "Freshness measurements used a disposable directory with copies of both real sources and a versioned manifest. Appending a newline and closing brace to rights_relations.mncs triggered DOC106 at byte 3301. Restoring the bytes and adding an unselected source returned success and invalidated topology. Final receipt cold_ms refers to this smaller fixture.",
+    "The first parallel-candidate process used the real rights checkout after a policy identity change and took 1743.29 ms. Its next twelve independent warm runs took 358.67–424.16 ms. The final warm series on the same checkout is recorded independently."
+  ],
+  "failed_or_discarded_experiments": [
+    "Revalidating listings alone took 525.52–572.30 ms on warm calls. A native ordinary-byte shortcut regressed to about 1.13 s. It was removed; the shipped scanner, generated binding and frozen family are unchanged.",
+    "The first in-sandbox baseline could not publish its inventory on the read-only rights mount. Measured the normal writable-cache path. An initial disposable manifest omitted its version and correctly raised a manifest-health warning; repeated the mutation test with a versioned manifest.",
+    "One first process immediately after the test/toolchain environment switched took 941.87 ms. The separate controlled warm series includes a declared warm-up."
+  ]
+}

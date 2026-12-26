@@ -338,6 +338,24 @@ pub struct TopologySnapshot {
 }
 
 impl TopologySnapshot {
+    /// Revalidate the inputs to a previous native classification. Callers bind
+    /// policy and options identities before this check. A changed listing or
+    /// unreadable path requires a fresh native discovery pass.
+    pub fn listings_match(&self, root: &Path) -> bool {
+        self.directories
+            .first()
+            .is_some_and(|dir| dir.relative.is_empty())
+            && self.directories.iter().all(|dir| {
+                let relative = Path::new(&dir.relative);
+                !dir.relative.contains(char::REPLACEMENT_CHARACTER)
+                    && relative
+                        .components()
+                        .all(|part| matches!(part, std::path::Component::Normal(_)))
+                    && directory_entry_identity(root, &root.join(relative))
+                        .is_ok_and(|current| current == dir.identity)
+            })
+    }
+
     pub fn identity(&self) -> String {
         let bytes = serde_json::to_vec(self).expect("topology snapshot is serializable");
         fingerprint(&bytes)

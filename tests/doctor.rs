@@ -367,6 +367,54 @@ fn changed_path_reuses_digest_bound_inventory_after_initialization() {
 }
 
 #[test]
+fn concurrent_scoped_checks_revalidate_and_publish_complete_snapshots() {
+    let root = stage("repos/healthy");
+    let args = [
+        "doctor",
+        "--root",
+        ".",
+        "--json",
+        "--changed-path",
+        "src/main.mncs",
+        "--changed-path",
+        "src/lib.mncs",
+    ];
+    assert!(run(&root, &args).status.success());
+    let expected = stdout_json(&run(&root, &args));
+    let start = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                start.wait();
+                let out = run(&root, &args);
+                assert!(
+                    out.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&out.stderr)
+                );
+                assert_eq!(stdout_json(&out), expected);
+            });
+        }
+    });
+    assert_eq!(stdout_json(&run(&root, &args)), expected);
+
+    fs::write(
+        root.join("src/lib.mncs"),
+        "mncs 0.18;\nmodule healthy.lib;\n}\n",
+    )
+    .unwrap();
+    let changed = stdout_json(&run(&root, &args));
+    assert_ne!(changed["exit_code"], 0);
+    assert_eq!(changed["inventory"]["epoch_reused"], false);
+    assert_eq!(changed["inventory"]["files_rescanned"], 2);
+    assert!(changed["file_diagnostics"]["src/lib.mncs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|diagnostic| diagnostic["code"] == "DOC106"));
+}
+
+#[test]
 fn changed_discovery_options_invalidate_the_incremental_cache() {
     let root = stage("repos/healthy");
     let initial = run(&root, &["doctor", "--root", ".", "--json"]);

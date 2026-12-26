@@ -14,6 +14,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode as ProcExit;
 
@@ -41,9 +42,7 @@ use mncs_doctor::remediate::{
     RepairRecord, DEFAULT_BUDGET_FILES, MAX_APPLY_ROUNDS, REMEDIATION_EVIDENCE_SCHEMA_VERSION,
 };
 use mncs_doctor::report::{render_human, ExitCode, Report};
-use mncs_doctor::toolchain::{
-    find_rust_cli, probe_toolchain, probe_toolchain_at, RustCliBackend,
-};
+use mncs_doctor::toolchain::{find_rust_cli, probe_toolchain, probe_toolchain_at, RustCliBackend};
 use mncs_doctor::transaction::{summarize_diff, CommitReport, FileOp, Transaction};
 use mncs_doctor::verify::{run_external, verify_after_with_diagnostics, ExternalCheck};
 use mncs_doctor::version::LanguageVersion;
@@ -325,13 +324,27 @@ fn write_inventory_cache(
         .ok_or_else(|| format!("inventory cache has no parent: {}", path.display()))?;
     fs::create_dir_all(parent)
         .map_err(|error| format!("cannot create inventory cache directory: {error}"))?;
-    let temporary = path.with_extension("json.tmp");
     let bytes = serde_json::to_vec_pretty(&cache)
         .map_err(|error| format!("cannot encode inventory cache: {error}"))?;
-    fs::write(&temporary, bytes)
-        .map_err(|error| format!("cannot write inventory cache: {error}"))?;
-    fs::rename(&temporary, &path)
-        .map_err(|error| format!("cannot install inventory cache: {error}"))?;
+    // Each CLI publishes independently. Atomic rename lets readers see one
+    // complete snapshot even while several scoped checks refresh the cache.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_nanos();
+    let temporary = path.with_extension(format!("{}.{}.tmp", std::process::id(), stamp));
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temporary)
+        .map_err(|error| format!("cannot create inventory cache: {error}"))?;
+    let install = file
+        .write_all(&bytes)
+        .and_then(|()| fs::rename(&temporary, &path));
+    if let Err(error) = install {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("cannot install inventory cache: {error}"));
+    }
     Ok(identity)
 }
 
@@ -363,7 +376,13 @@ fn load_inventory_cache(
     if cache.topology_identity != cache.inventory.topology.identity() {
         return Err("topology identity is invalid".to_owned());
     }
-    let current_topology = discover_topology_with_mncs_policy(root, options, policy)?;
+    let current_topology = if options.symlink_policy == mncs_doctor::discovery::SymlinkPolicy::Skip
+        && cache.inventory.topology.listings_match(root)
+    {
+        cache.inventory.topology.clone()
+    } else {
+        discover_topology_with_mncs_policy(root, options, policy)?
+    };
     let topology_changed = cache.topology_identity != current_topology.identity();
     let requested: std::collections::BTreeSet<String> = changed_paths
         .iter()
@@ -528,6 +547,42 @@ fn diagnose_all_with_mncs_policy(
     with_backend: bool,
     policy: &DoctorMncsRuntime,
 ) -> Result<BTreeMap<String, Vec<mncs_doctor::diagnostics::Diagnostic>>, String> {
+    // Native source diagnostics are independent. Two bounded workers share
+    // one verified artifact and combine their traces in stable source order.
+    if !with_backend
+        && sources.len() > 1
+        && std::thread::available_parallelism().is_ok_and(|n| n.get() > 1)
+    {
+        let (first, second) = sources.split_at(sources.len().div_ceil(2));
+        let worker_policy = policy.fork_trace();
+        let reports = std::thread::scope(|scope| {
+            let worker = std::thread::Builder::new().spawn_scoped(scope, || {
+                diagnose_source_group(second, false, &worker_policy)
+            });
+            let Ok(worker) = worker else {
+                return diagnose_source_group(sources, false, policy);
+            };
+            let first_reports = diagnose_source_group(first, false, policy);
+            let second_reports = worker
+                .join()
+                .map_err(|_| "native diagnostic worker panicked")?;
+            let mut reports = first_reports?;
+            reports.extend(second_reports?);
+            Ok(reports)
+        })?;
+        policy
+            .append_trace(worker_policy)
+            .map_err(|error| error.to_string())?;
+        return Ok(reports);
+    }
+    diagnose_source_group(sources, with_backend, policy)
+}
+
+fn diagnose_source_group(
+    sources: &[SourceFile],
+    with_backend: bool,
+    policy: &DoctorMncsRuntime,
+) -> Result<BTreeMap<String, Vec<Diagnostic>>, String> {
     let rust_backend = if with_backend {
         find_rust_cli().map(|exe| RustCliBackend { exe })
     } else {

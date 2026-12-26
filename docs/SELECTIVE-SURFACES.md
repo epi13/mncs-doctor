@@ -35,11 +35,15 @@ report is evidence that downstream orchestration can reference.
 Doctor persists a digest-bound inventory at `.mncs/doctor/inventory.json`.
 The cache binds the canonical workspace root, discovery options, static MNCS
 policy provenance, inventory identity, and per-source size/mtime signatures. A
-valid `--changed-path` request refreshes only the requested source entries and
-reuses the remaining inventory after checking those signatures; the JSON and
-human reports expose `files_rescanned`, `files_reused`, `cache_identity`, and
-`invalidation_reason`. A missing/invalid cache, an unreported source mutation,
-or a new source topology falls back to one full discovery with an explicit
-reason. The cache never treats a stale serialized inventory as authoritative.
-Repository discovery remains the default for initialization, audits, profile
-upgrades, releases, and explicit canonical boundaries.
+valid `--changed-path` request re-reads every selected source. Doctor compares
+the entry names, entry types, and symlink target identities of every visited
+directory. A matching topology, policy, and options identity permits reuse of
+the native classification. A changed listing triggers native rediscovery, and
+changed metadata triggers a rescan of the affected sources. An invalid cache
+triggers full discovery. The JSON and human reports expose `files_rescanned`,
+`files_reused`, `cache_identity`, and `invalidation_reason`.
+
+Each CLI publishes its inventory through a unique temporary file and atomic
+rename. On multicore hosts, two workers can share the verified native session
+for source diagnostics. Doctor merges their executed entrypoints in sorted
+source order and evaluates the health and report policies on each invocation.
