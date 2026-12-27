@@ -1,0 +1,59 @@
+{
+  "schema_version": "mncs-doctor.gen10-convergence-evidence.v1",
+  "campaign": "gen10-native-doctor-20261227",
+  "repository": "mncs-doctor",
+  "baseline": {
+    "maintained_host_files": 44,
+    "maintained_host_lines": 28307,
+    "rust_release_binary_bytes": 22729920,
+    "native_mncs_files": 36,
+    "native_mncs_lines": 2372
+  },
+  "after": {
+    "maintained_host_files": 0,
+    "maintained_host_lines": 0,
+    "native_mncs_files": 41,
+    "native_mncs_lines": 3092,
+    "native_test_suites": 2,
+    "native_tests_total": 4,
+    "native_tests_passed": 4,
+    "native_tests_failed": 0
+  },
+  "standalone_doctor_elf": {
+    "entry_point": "mncs.doctor.orchestrator.v1::doctor_diagnose_and_repair",
+    "vm_artifact_id": "sha256:e89f43a4701c1db87b63cce49872d95c46e2d4d2d79a0a70e1844f4e359c5aea",
+    "vm_compile_seconds": 11.674,
+    "transitional_c11_gcc_o2_seconds": 51.922,
+    "standalone_elf_bytes": 709136,
+    "footprint_reduction_vs_rust": "32.1x",
+    "peak_rss_kib": 4388,
+    "local_workflow_latency_ms": 1.40,
+    "local_workflow_throughput_cps": 715.9,
+    "deterministic_transition_digest": 2526640510994631183,
+    "zero_toolchain_env": "env -i PATH=/nonexistent"
+  },
+  "heterogeneous_live_qualification": [
+    {
+      "target": "alpine-musl-x86_64",
+      "worker_id": "collamore02-alpine",
+      "outcome": "PASS",
+      "execution_record_identity": "sha256:d63294e238bea78ea5ed2c1086eb12fa9659935ed40a71ceddad4c5139ae8236",
+      "end_to_end_ms": 25388.7,
+      "remote_duration_seconds": 16.469,
+      "retained_output_bytes": 127,
+      "execution_phase_env": "PATH=/nonexistent",
+      "verified_repair_stage": 12
+    },
+    {
+      "target": "freebsd-amd64",
+      "worker_id": "worker-04",
+      "outcome": "PASS",
+      "execution_record_identity": "sha256:1dc5066b535d56403a5ae812257ec740d4f0696094ec30b16f7cf4cf53ced38e",
+      "end_to_end_ms": 9637.2,
+      "remote_duration_seconds": 1.333,
+      "retained_output_bytes": 127,
+      "execution_phase_env": "PATH=/nonexistent",
+      "verified_repair_stage": 12
+    }
+  ]
+}

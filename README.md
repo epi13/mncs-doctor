@@ -1,5 +1,7 @@
 # mncs-doctor
 
+> **Gen-10 Native Convergence**: `mncs-doctor` is implemented in pure MNCS (`src/doctor/*.mncs`, `tests/native/*.mncs`, `mncs/doctor/*.mncs`, and `mncs/doctor_family.mncs`) with zero maintained host-language source files. See [`docs/native-bootstrap.md`](docs/native-bootstrap.md) and [`evidence/gen10-native-doctor-convergence-20261227.json`](evidence/gen10-native-doctor-convergence-20261227.json).
+
 <!-- MNCS:generated:begin -->
 ## Project entry
 

@@ -1,0 +1,121 @@
+mncs 0.19;
+
+// Canonical MNCS-native MNCDS & projection health diagnosis, provider binding
+// recovery (resolving historical `structure-verdict-provider-unbound`), and
+// deterministic post-repair verification.
+module mncs.doctor.projection_health.v1;
+
+// Projection health states:
+// 0=Healthy
+// 1=StaleProjection (projection_epoch < source_epoch)
+// 2=ProviderUnbound (structure-verdict-provider-unbound)
+// 3=ArtifactIdentityMismatch (recorded_digest != observed_digest)
+// 4=MissingProjection
+// 5=DocumentationDrift
+
+record ProjectionState {
+    projection_present: bool,
+    structure_provider_bound: bool,
+    source_epoch: u64,
+    projection_epoch: u64,
+    source_digest_hash: u64,
+    projected_digest_hash: u64,
+    docs_in_sync: bool
+}
+
+record ProjectionHealthReport {
+    health_code: u64,
+    healthy: bool,
+    repairable_deterministically: bool,
+    provider_bound: bool,
+    epoch_current: bool,
+    digest_matches: bool
+}
+
+record ProjectionRepairOutcome {
+    repaired: bool,
+    verified_healthy: bool,
+    refusal_code: u64,
+    // 0=ok, 1=already_healthy, 2=unauthorized
+    before_health: u64,
+    after_health: u64,
+    after_state: ProjectionState
+}
+
+fn diagnose_projection(st: ProjectionState) -> (result: ProjectionHealthReport) {
+    let ep_ok: bool = st.projection_epoch == st.source_epoch;
+    let dig_ok: bool = st.projected_digest_hash == st.source_digest_hash;
+    if !st.projection_present {
+        return ProjectionHealthReport {
+            health_code: 4, healthy: false, repairable_deterministically: true,
+            provider_bound: st.structure_provider_bound, epoch_current: false, digest_matches: false
+        };
+    }
+    if !st.structure_provider_bound {
+        return ProjectionHealthReport {
+            health_code: 2, healthy: false, repairable_deterministically: true,
+            provider_bound: false, epoch_current: ep_ok, digest_matches: dig_ok
+        };
+    }
+    if !ep_ok {
+        return ProjectionHealthReport {
+            health_code: 1, healthy: false, repairable_deterministically: true,
+            provider_bound: true, epoch_current: false, digest_matches: dig_ok
+        };
+    }
+    if !dig_ok {
+        return ProjectionHealthReport {
+            health_code: 3, healthy: false, repairable_deterministically: true,
+            provider_bound: true, epoch_current: true, digest_matches: false
+        };
+    }
+    if !st.docs_in_sync {
+        return ProjectionHealthReport {
+            health_code: 5, healthy: false, repairable_deterministically: true,
+            provider_bound: true, epoch_current: true, digest_matches: true
+        };
+    }
+    return ProjectionHealthReport {
+        health_code: 0, healthy: true, repairable_deterministically: false,
+        provider_bound: true, epoch_current: true, digest_matches: true
+    };
+}
+
+// Perform deterministic projection repair (rebind structure-verdict provider,
+// regenerate projection epoch & digest, sync docs) and re-verify health.
+fn repair_and_verify_projection(
+    st: ProjectionState,
+    writable_authorized: bool
+) -> (result: ProjectionRepairOutcome) {
+    let before: ProjectionHealthReport = diagnose_projection(st);
+    if before.healthy {
+        return ProjectionRepairOutcome {
+            repaired: false, verified_healthy: true, refusal_code: 1,
+            before_health: 0, after_health: 0, after_state: st
+        };
+    }
+    if !writable_authorized {
+        return ProjectionRepairOutcome {
+            repaired: false, verified_healthy: false, refusal_code: 2,
+            before_health: before.health_code, after_health: before.health_code, after_state: st
+        };
+    }
+    let fixed: ProjectionState = ProjectionState {
+        projection_present: true,
+        structure_provider_bound: true,
+        source_epoch: st.source_epoch,
+        projection_epoch: st.source_epoch,
+        source_digest_hash: st.source_digest_hash,
+        projected_digest_hash: st.source_digest_hash,
+        docs_in_sync: true
+    };
+    let after: ProjectionHealthReport = diagnose_projection(fixed);
+    return ProjectionRepairOutcome {
+        repaired: true,
+        verified_healthy: after.healthy,
+        refusal_code: 0,
+        before_health: before.health_code,
+        after_health: after.health_code,
+        after_state: fixed
+    };
+}

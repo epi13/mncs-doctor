@@ -1,0 +1,142 @@
+mncs 0.19;
+
+// Canonical MNCS-native Doctor Orchestrator integrating the native debugger
+// (`mncs-debug`), native VM (`mncs-vm`), native Environment (`mncs-environment`),
+// projection health (`mncs.doctor.projection_health.v1`), and diagnostic/repair
+// lifecycle (`mncs.doctor.lifecycle.v1`).
+//
+// Exposes:
+// - `parse_doctor_command` (native CLI command parser)
+// - `doctor_diagnose_and_repair` (standalone native ELF entry point)
+module mncs.doctor.orchestrator.v1;
+
+use mncs.doctor.lifecycle.v1 as dlife;
+use mncs.doctor.projection_health.v1 as dproj;
+use mncs.debug.orchestrator.v1 as dbg_orch;
+use mncs.environment.claims.v1 as env_claims;
+
+// CLI command codes:
+// 0=check, 1=diagnose, 2=repair, 3=projections, 4=verify, 5=pressures, 6=recover, 7=status, 8=unknown
+record DoctorCommand {
+    code: u64,
+    valid: bool
+}
+
+record DoctorWorkflowOutcome {
+    healthy_after: bool,
+    lifecycle_stage: u64,
+    repair_kind: u64,
+    repair_applied: bool,
+    repair_verified: bool,
+    refusal_code: u64,
+    projection_before: u64,
+    projection_after: u64,
+    debug_diag_class: u64,
+    debug_owner_surface: u64,
+    debug_transition_digest: u64,
+    debug_matches_unobserved: bool
+}
+
+fn parse_doctor_command(cmd: [byte; up_to 32]) -> (result: DoctorCommand) {
+    let w_check: [byte; up_to 32] = [99, 104, 101, 99, 107];
+    let w_diag: [byte; up_to 32] = [100, 105, 97, 103, 110, 111, 115, 101];
+    let w_rep: [byte; up_to 32] = [114, 101, 112, 97, 105, 114];
+    let w_proj: [byte; up_to 32] = [112, 114, 111, 106, 101, 99, 116, 105, 111, 110, 115];
+    let w_ver: [byte; up_to 32] = [118, 101, 114, 105, 102, 121];
+    let w_pres: [byte; up_to 32] = [112, 114, 101, 115, 115, 117, 114, 101, 115];
+    let w_rec: [byte; up_to 32] = [114, 101, 99, 111, 118, 101, 114];
+    let w_stat: [byte; up_to 32] = [115, 116, 97, 116, 117, 115];
+    if cmd == w_check { return DoctorCommand { code: 0, valid: true }; }
+    if cmd == w_diag { return DoctorCommand { code: 1, valid: true }; }
+    if cmd == w_rep { return DoctorCommand { code: 2, valid: true }; }
+    if cmd == w_proj { return DoctorCommand { code: 3, valid: true }; }
+    if cmd == w_ver { return DoctorCommand { code: 4, valid: true }; }
+    if cmd == w_pres { return DoctorCommand { code: 5, valid: true }; }
+    if cmd == w_rec { return DoctorCommand { code: 6, valid: true }; }
+    if cmd == w_stat { return DoctorCommand { code: 7, valid: true }; }
+    return DoctorCommand { code: 8, valid: false };
+}
+
+// End-to-end native Doctor diagnosis, authorized projection repair, and verification (13 params <= 16).
+fn doctor_diagnose_and_repair(
+    writable_right: bool,
+    repair_requested: bool,
+    projection_present: bool,
+    structure_provider_bound: bool,
+    source_epoch: u64,
+    projection_epoch: u64,
+    source_digest_hash: u64,
+    projected_digest_hash: u64,
+    image: [byte; up_to 4096],
+    callable_hash: u64,
+    arg0: u64,
+    arg1: u64,
+    is_compiler_pressure: bool
+) -> (result: DoctorWorkflowOutcome) {
+    // 1. Acquire live MNCSVM01 bytecode diagnostic evidence via native `mncs-debug`.
+    let dbg_out: dbg_orch.DebugDiagnosticOutcome = dbg_orch.debug_run_diagnostic_session(
+        1, true, true, image, callable_hash, arg0, arg1, 1, 2
+    );
+
+    // 2. Rights & Provenance preflight for repair mutation.
+    let ct: env_claims.ClaimTable = env_claims.claim_table_empty();
+    let pre: env_claims.PreflightDecision = env_claims.preflight_effect(
+        ct, 1, 2, 2, 100, writable_right, false, 1000
+    );
+    let mut_auth: bool = pre.admitted;
+
+    // 3. Diagnose & (if requested + authorized) repair projection health.
+    let pst: dproj.ProjectionState = dproj.ProjectionState {
+        projection_present: projection_present,
+        structure_provider_bound: structure_provider_bound,
+        source_epoch: source_epoch,
+        projection_epoch: projection_epoch,
+        source_digest_hash: source_digest_hash,
+        projected_digest_hash: projected_digest_hash,
+        docs_in_sync: true
+    };
+    let pbefore: dproj.ProjectionHealthReport = dproj.diagnose_projection(pst);
+    let prep: dproj.ProjectionRepairOutcome = select(
+        repair_requested && !is_compiler_pressure,
+        dproj.repair_and_verify_projection(pst, mut_auth),
+        dproj.ProjectionRepairOutcome {
+            repaired: false,
+            verified_healthy: pbefore.healthy,
+            refusal_code: 0,
+            before_health: pbefore.health_code,
+            after_health: pbefore.health_code,
+            after_state: pst
+        }
+    );
+
+    // 4. Advance authoritative Doctor lifecycle & verify post-repair health.
+    let dinp: dlife.DiagnosisInput = dlife.DiagnosisInput {
+        failure_observed: dbg_out.diag_class != 0 || !pbefore.healthy || is_compiler_pressure,
+        has_deterministic_repro: dbg_out.loaded || !pbefore.healthy || is_compiler_pressure,
+        diag_class: dbg_out.diag_class,
+        is_compiler_pressure: is_compiler_pressure,
+        is_env_blocker: false,
+        is_unsupported_cap: false,
+        projection_stale_or_unbound: !pbefore.healthy,
+        generated_artifact_missing: false
+    };
+    let post_ok: bool = prep.verified_healthy && dbg_out.diag_class == 0 && dbg_out.matches_unobserved;
+    let eval: dlife.RepairEvaluation = dlife.evaluate_diagnosis_and_repair(
+        dinp, mut_auth, repair_requested, prep.repaired, post_ok
+    );
+
+    return DoctorWorkflowOutcome {
+        healthy_after: post_ok && eval.verified,
+        lifecycle_stage: eval.stage,
+        repair_kind: eval.repair_kind,
+        repair_applied: eval.applied,
+        repair_verified: eval.verified,
+        refusal_code: eval.refusal_code,
+        projection_before: prep.before_health,
+        projection_after: prep.after_health,
+        debug_diag_class: dbg_out.diag_class,
+        debug_owner_surface: dbg_out.owner_surface,
+        debug_transition_digest: dbg_out.transition_digest,
+        debug_matches_unobserved: dbg_out.matches_unobserved
+    };
+}
