@@ -1,3 +1,6 @@
 bin/* text eol=lf
 *.mncs text eol=lf
 mncs/doctor/family.backend.json text eol=lf
+
+# Preserve the deliberate mixture of LF and CRLF in the diagnostic input.
+fixtures/repos/mixed/src/crlf.mncs -text !eol
