@@ -1,83 +1,117 @@
-name: ci
+name: Native doctor
 on:
   push:
-    branches: [main]
+    branches: [main, 'native/phase1-doctor-*']
   pull_request:
+    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      MNCS_NATIVE_APPLICATION_CACHE_DIR: ${{ github.workspace }}/compiler-cache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           path: mncs-doctor
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          repository: epi13/mncs-stdlib
+          ref: f04c01fb8b7729b1fd00b4419b462c411f2c4413
+          path: mncs-stdlib
+          sparse-checkout: library
+          persist-credentials: false
+      - uses: actions/checkout@v6
         with:
           repository: epi13/mncs-language
           ref: f06513c35583ab74258b360ca4a903d9b487f14f
-          path: mncs-language
+          path: bootstrap
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          repository: epi13/mncs-environment
-          ref: eeaf840937cd24d8abe82e78e934f11699d3dcbc
-          path: mncs-environment
+          repository: epi13/mncs-compiler
+          ref: 9ccfdb1917e0ae05fdb7394cf05e5e25cd3d6bf4
+          path: compiler
+          sparse-checkout: bootstrap/gen10
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: epi13/mncs-debug
-          ref: 2a12110e4b676b65911bde4a6250f643e9c63780
-          path: mncs-debug
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: epi13/mncs-vm
-          ref: 3b54504212cc68374bd0948fdc5faad4ce299732
-          path: mncs-vm
-          persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Apply Compiler updates including drive-letter library resolution
+        working-directory: bootstrap
+        shell: bash
+        run: |
+          for patch in windows-publication owned-admission paged-observation application-stdin static-proofs native-call-files native-cache-lock inventory-closure test-receipt; do
+            git apply --cached "../compiler/bootstrap/gen10/$patch.patch"
+          done
+          git checkout-index -f -a
+      - uses: actions/checkout@v6
         with:
           repository: epi13/mncs-test
-          ref: 312bb983067d60b160424fe5397e9a53b917dad5
+          ref: 201ebfdb0b837125c7ed582daba7f9ea0a3999f6
           path: mncs-test
+          sparse-checkout: native
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          repository: epi13/mncs-stdlib
-          ref: 90eaa0c5a94355ab7f3ecaf46c0f93c79d62e4b0
-          path: mncs-stdlib
+          repository: epi13/mncs-vm
+          ref: e7a2a73ca72a528742df7a70731a04d117fb529a
+          path: mncs-vm
+          sparse-checkout: src/vm
           persist-credentials: false
-      - name: Build pinned Gen-10 host CLI
-        run: cargo build --locked --manifest-path mncs-language/Cargo.toml -p mncs-cli
-      - name: Verify every native suite declared by Doctor
+      - uses: actions/checkout@v6
+        with:
+          repository: epi13/mncs-environment
+          ref: c92a8a024c4c65d7c67df9008155563b66872072
+          path: mncs-environment
+          sparse-checkout: src/environment
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: epi13/mncs-debug
+          ref: 2cd0651a283621db6b81b68d8dbaba3f89f88d32
+          path: mncs-debug
+          sparse-checkout: src/debug
+          persist-credentials: false
+      - name: Build Gen-10
+        working-directory: bootstrap
+        run: cargo build --locked --release -p mncs-cli
+      - name: Verify native doctor
+        shell: bash
         working-directory: mncs-doctor
         run: |
-          set -euo pipefail
-          manifest=.mncs/project.json
-          cli=../mncs-language/target/debug/mncs
-          jq -e '.contracts.tests | length > 0' "$manifest"
-          diff -u <(printf '%s\n' tests/native/*.mncs | sort) \
-                  <(jq -r '.contracts.tests[].command.argv[2]' "$manifest" | sort)
-          while IFS= read -r command; do
-            mapfile -t argv < <(jq -r '.[]' <<< "$command")
-            test "${argv[0]}" = mncs-gen10
-            test "${argv[1]}" = test
-            "$cli" "${argv[@]:1}" --format json > "$RUNNER_TEMP/result.json" || {
-              head -c 4096 "$RUNNER_TEMP/result.json"
-              exit 1
-            }
-            jq -e '.verdict == "PASS" and .execution.fallback == false
-              and .summary.passed > 0 and .summary.passed == .selection.available_test_count' "$RUNNER_TEMP/result.json"
-            jq -c '{suite: .scope, summary, backend: .execution.backend}' "$RUNNER_TEMP/result.json"
-          done < <(jq -c '.contracts.tests[].command.argv' "$manifest")
+          cli=../bootstrap/target/release/mncs
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            ln -s mncs ../bootstrap/target/release/mncs-gen10
+            export PATH="$PWD/../bootstrap/target/release:$PATH"
+            runner=()
+          else
+            runner=("$cli" run-launcher)
+          fi
+          test -z "$(git ls-files '*.rs' '*.py' '*.sh')"
+          mkdir -p target/receipts
+          if "${runner[@]}" bin/mncs-doctor unknown; then exit 1; fi
+          while read -ra cmd; do
+            echo "${cmd[1]}"
+            "${runner[@]}" "${cmd[@]}" </dev/null > "target/receipts/${cmd[1]}.json"
+          done < <(jq -r '.contracts.tests[].command.argv|@tsv' .mncs/project.json | tr -d '\r')
+          jq -se 'length==3 and ([.[].summary.passed]|add)==10 and all(.[]; .verdict=="PASS" and .execution.fallback==false and .execution.host_subprocesses==0 and .summary.passed==.selection.available_test_count)' target/receipts/*-tests.json
+          tail -n +2 bin/mncs-doctor > target/routes.json
+          diff -u <(printf '%s\n' tests/native/*.mncs | sort) <(jq -r '.routes[]|select(.prefix[0]=="test")|.prefix[1].relative|ltrimstr("../")' target/routes.json | tr -d '\r' | sort)
           artifact=mncs/doctor/family.backend.json
-          test "$(sha256sum "$artifact" | cut -d' ' -f1)" = \
-            "$(jq -r .family_artifact_sha256 mncs/doctor/source-hash-inputs.json)"
-          "$cli" experiment execute "$artifact" fixtures/backend/family-corpus.json |
-            jq -e 'length == 10 and all(.[]; .status == "returned" and .expectation_met == true)'
+          test "$(sha256sum "$artifact" | cut -d' ' -f1)" = "$(jq -r .family_artifact_sha256 mncs/doctor/source-hash-inputs.json | tr -d '\r')"
+          "${runner[@]}" bin/mncs-doctor family > target/receipts/family.json
+          jq -e 'length==10 and all(.[];.status=="returned" and .expectation_met==true)' target/receipts/family.json
+          "${runner[@]}" bin/mncs-doctor projection-health --facts-json '{"structure":[0,0,0]}' | jq -e '.state=="unknown"'
+          "${runner[@]}" bin/mncs-doctor projection-health --facts-json '{"structure":[1,0,0]}' | jq -e '.state=="pass"'
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: doctor-${{ matrix.os }}
+          path: mncs-doctor/target/receipts/*.json
+          if-no-files-found: error
