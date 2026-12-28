@@ -123,7 +123,6 @@
         "fixed_argv": [
           "run-app",
           "apps/projection-health.json",
-          "--no-cache",
           "--library",
           "../mncs-stdlib/library",
           "--step-budget",
@@ -313,7 +312,7 @@
   "purpose": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority.",
   "repository": "mncs-doctor",
   "schema_version": "mncs.project-view/1",
-  "source_identity": "sha256:520f06a342abfedc1c9ea4715b409a1de1b0ee7e45ff28202cdc8c39c4fd1344",
+  "source_identity": "sha256:85a830c41216b4cfeee55f56146c5b623a24cdbe7b714706d683bb38b3cecce5",
   "structure": {
     "layout": "mncs.repository-layout/1",
     "surfaces": [

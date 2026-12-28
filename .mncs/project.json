@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-doctor",
-  "revision": 14,
+  "revision": 15,
   "manifest_location": "in-repository",
   "authority": {
     "note": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority."
@@ -251,7 +251,6 @@
           "fixed_argv": [
             "run-app",
             "apps/projection-health.json",
-            "--no-cache",
             "--library",
             "../mncs-stdlib/library",
             "--step-budget",

@@ -81,3 +81,29 @@ jobs:
             "$(jq -r .family_artifact_sha256 mncs/doctor/source-hash-inputs.json)"
           "$cli" experiment execute "$artifact" fixtures/backend/family-corpus.json |
             jq -e 'length == 10 and all(.[]; .status == "returned" and .expectation_met == true)'
+      - name: Verify projection reuse with fresh inputs and changed policy
+        working-directory: mncs-doctor
+        run: |
+          set -euo pipefail
+          cli="$PWD/../mncs-language/target/debug/mncs"
+          mapfile -t args < <(jq -r '.contracts.provides[] | select(.contract=="projection-health") | .invocation.fixed_argv[]' .mncs/project.json)
+          tmp=$(mktemp -d)
+          export MNCS_NATIVE_APPLICATION_CACHE_DIR="$tmp/cache" MNCS_NATIVE_CACHE_TRACE=1
+          mkdir "$tmp/doctor"
+          cp -r apps src mncs "$tmp/doctor/"
+          ln -s "$PWD/../mncs-stdlib" "$tmp/mncs-stdlib"
+          cd "$tmp/doctor"
+          check_structure() {
+            "$cli" "${args[@]}" --facts-json "$1" > "$tmp/verdict" 2> "$tmp/trace"
+            jq -e --arg want "$2" '.schema_version=="mncs.projection-structure/1" and .state==$want' "$tmp/verdict"
+            grep -F "mncs-native-cache status=$3 " "$tmp/trace"
+          }
+          check_structure '{"structure":[1,0,0]}' pass miss
+          check_structure '{"structure":[0,0,0]}' unknown hit
+          cp mncs/doctor/projection.mncs "$tmp/original"
+          sed -i 's/if known != 1 { return 2; }/if known != 1 { return 0; }/' mncs/doctor/projection.mncs
+          check_structure '{"structure":[0,0,0]}' fail miss
+          cp "$tmp/original" mncs/doctor/projection.mncs
+          check_structure '{"structure":[0,0,0]}' unknown hit
+          if "$cli" "${args[@]}" --facts-json '{"structure":[1,0]}' > "$tmp/verdict"; then exit 1; else test "$?" = 2; fi
+          test ! -s "$tmp/verdict"

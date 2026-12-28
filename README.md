@@ -213,10 +213,11 @@ symlinks, and rolls back partial failures. Details: `docs/SAFETY.md`.
 
 ## Development
 
-Run the two commands under Project entry from the Doctor checkout with
+Run the three commands under Project entry from the Doctor checkout with
 the sibling repositories in place. The first checks lifecycle and projection
 policy. The second exercises the VM through Debug, including malformed
-bytecode, denied repair and compiler pressure. These tests operate on
+bytecode, denied repair and compiler pressure. The third checks the projection
+facts protocol. These tests operate on
 in-memory projection records. They do not repair a checkout or certify
 the installed diagnostics executable.
 
@@ -224,7 +225,12 @@ the installed diagnostics executable.
 
 Environment invokes the read-only `projection-health/1` contract through
 `apps/projection-health.json`. The manifest binds the Gen-10 launcher with
-the sibling Stdlib library and disables cache writes on read-only checkouts.
+the sibling Stdlib library. Each call evaluates fresh facts. Only the compiled
+application is reusable. Control supplies a writable runtime cache outside
+the checkout. For a read-only checkout outside Control, set
+`MNCS_NATIVE_APPLICATION_CACHE_DIR` to a writable runtime cache before invoking
+the provider. Changed sources select a new artifact. A corrupt cache entry
+fails admission without returning a verdict.
 The native application accepts exactly `--facts-json` and one bounded JSON
 argument. Use `{"structure":[1,0,0]}` for a known profile with no missing or
 ambiguous paths. Unknown authority with no reported gaps remains unknown.
