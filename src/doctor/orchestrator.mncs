@@ -57,7 +57,7 @@ fn parse_doctor_command(cmd: [byte; up_to 32]) -> (result: DoctorCommand) {
     return DoctorCommand { code: 8, valid: false };
 }
 
-// End-to-end native Doctor diagnosis, authorized projection repair, and verification (13 params <= 16).
+// Without a provider receipt an authorized repair remains pending.
 fn doctor_diagnose_and_repair(
     writable_right: bool,
     repair_requested: bool,
@@ -73,6 +73,26 @@ fn doctor_diagnose_and_repair(
     arg1: u64,
     is_compiler_pressure: bool
 ) -> (result: DoctorWorkflowOutcome) {
+    let pst: dproj.ProjectionState = dproj.ProjectionState {
+        projection_present: projection_present,
+        structure_provider_bound: structure_provider_bound,
+        source_epoch: source_epoch,
+        projection_epoch: projection_epoch,
+        source_digest_hash: source_digest_hash,
+        projected_digest_hash: projected_digest_hash,
+        docs_in_sync: true
+    };
+    return evaluate_projection_evidence(writable_right, repair_requested, pst,
+        dproj.ProjectionEvidence { applied: false, observed: false, after: pst },
+        image, callable_hash, arg0, arg1, is_compiler_pressure);
+}
+
+fn evaluate_projection_evidence(
+    writable_right: bool, repair_requested: bool,
+    pst: dproj.ProjectionState, evidence: dproj.ProjectionEvidence,
+    image: [byte; up_to 4096], callable_hash: u64, arg0: u64, arg1: u64,
+    is_compiler_pressure: bool
+) -> (result: DoctorWorkflowOutcome) {
     // 1. Acquire live MNCSVM01 bytecode diagnostic evidence via native `mncs-debug`.
     let dbg_out: dbg_orch.DebugDiagnosticOutcome = dbg_orch.debug_run_diagnostic_session(
         1, true, true, image, callable_hash, arg0, arg1, 1, 2
@@ -86,19 +106,10 @@ fn doctor_diagnose_and_repair(
     let mut_auth: bool = pre.admitted;
 
     // 3. Diagnose & (if requested + authorized) repair projection health.
-    let pst: dproj.ProjectionState = dproj.ProjectionState {
-        projection_present: projection_present,
-        structure_provider_bound: structure_provider_bound,
-        source_epoch: source_epoch,
-        projection_epoch: projection_epoch,
-        source_digest_hash: source_digest_hash,
-        projected_digest_hash: projected_digest_hash,
-        docs_in_sync: true
-    };
     let pbefore: dproj.ProjectionHealthReport = dproj.diagnose_projection(pst);
     let prep: dproj.ProjectionRepairOutcome = select(
         repair_requested && !is_compiler_pressure,
-        dproj.repair_and_verify_projection(pst, mut_auth),
+        dproj.verify_projection_repair(pst, mut_auth, evidence),
         dproj.ProjectionRepairOutcome {
             repaired: false,
             verified_healthy: pbefore.healthy,

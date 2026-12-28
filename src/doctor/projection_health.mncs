@@ -36,7 +36,7 @@ record ProjectionRepairOutcome {
     repaired: bool,
     verified_healthy: bool,
     refusal_code: u64,
-    // 0=ok, 1=already_healthy, 2=unauthorized
+    // 0=verified, 1=already healthy, 2=unauthorized, 3=not applied, 4=unverified
     before_health: u64,
     after_health: u64,
     after_state: ProjectionState
@@ -81,11 +81,22 @@ fn diagnose_projection(st: ProjectionState) -> (result: ProjectionHealthReport) 
     };
 }
 
-// Perform deterministic projection repair (rebind structure-verdict provider,
-// regenerate projection epoch & digest, sync docs) and re-verify health.
-fn repair_and_verify_projection(
+// Owner-supplied evidence. Authorization alone cannot establish a mutation.
+record ProjectionEvidence {
+    applied: bool,
+    observed: bool,
+    after: ProjectionState
+}
+
+fn repair_and_verify_projection(st: ProjectionState, writable_authorized: bool) -> (result: ProjectionRepairOutcome) {
+    return verify_projection_repair(st, writable_authorized,
+        ProjectionEvidence { applied: false, observed: false, after: st });
+}
+
+fn verify_projection_repair(
     st: ProjectionState,
-    writable_authorized: bool
+    writable_authorized: bool,
+    evidence: ProjectionEvidence
 ) -> (result: ProjectionRepairOutcome) {
     let before: ProjectionHealthReport = diagnose_projection(st);
     if before.healthy {
@@ -100,22 +111,20 @@ fn repair_and_verify_projection(
             before_health: before.health_code, after_health: before.health_code, after_state: st
         };
     }
-    let fixed: ProjectionState = ProjectionState {
-        projection_present: true,
-        structure_provider_bound: true,
-        source_epoch: st.source_epoch,
-        projection_epoch: st.source_epoch,
-        source_digest_hash: st.source_digest_hash,
-        projected_digest_hash: st.source_digest_hash,
-        docs_in_sync: true
-    };
-    let after: ProjectionHealthReport = diagnose_projection(fixed);
+    if !evidence.applied || !evidence.observed {
+        return ProjectionRepairOutcome {
+            repaired: evidence.applied, verified_healthy: false,
+            refusal_code: select(evidence.applied, 4, 3),
+            before_health: before.health_code, after_health: before.health_code, after_state: st
+        };
+    }
+    let observed: ProjectionState = evidence.after;
+    let same_source: bool = observed.source_epoch == st.source_epoch
+        && observed.source_digest_hash == st.source_digest_hash;
+    let after: ProjectionHealthReport = diagnose_projection(observed);
+    let verified: bool = same_source && after.healthy;
     return ProjectionRepairOutcome {
-        repaired: true,
-        verified_healthy: after.healthy,
-        refusal_code: 0,
-        before_health: before.health_code,
-        after_health: after.health_code,
-        after_state: fixed
+        repaired: true, verified_healthy: verified, refusal_code: select(verified, 0, 4),
+        before_health: before.health_code, after_health: after.health_code, after_state: observed
     };
 }

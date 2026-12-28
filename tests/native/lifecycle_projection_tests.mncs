@@ -38,7 +38,21 @@ test diagnostic_repair_lifecycle_and_projection_health() -> (result: TestResult)
         source_digest_hash: 999, projected_digest_hash: 888, docs_in_sync: false
     };
     let pr_den: dproj.ProjectionRepairOutcome = dproj.repair_and_verify_projection(p_unbound, false);
-    let pr_ok: dproj.ProjectionRepairOutcome = dproj.repair_and_verify_projection(p_unbound, true);
+    let current: dproj.ProjectionState = dproj.ProjectionState {
+        ..p_unbound, structure_provider_bound: true, projection_epoch: 5,
+        projected_digest_hash: 999, docs_in_sync: true
+    };
+    let receipt: dproj.ProjectionEvidence = dproj.ProjectionEvidence {
+        applied: true, observed: true, after: current
+    };
+    let pr_ok: dproj.ProjectionRepairOutcome = dproj.verify_projection_repair(p_unbound, true, receipt);
+    let missing: dproj.ProjectionRepairOutcome = dproj.verify_projection_repair(p_unbound, true,
+        dproj.ProjectionEvidence { ..receipt, observed: false });
+    let moved: dproj.ProjectionRepairOutcome = dproj.verify_projection_repair(p_unbound, true,
+        dproj.ProjectionEvidence { ..receipt, after: dproj.ProjectionState {
+            ..current, source_epoch: 6, projection_epoch: 6 } });
+    let stale: dproj.ProjectionRepairOutcome = dproj.verify_projection_repair(p_unbound, true,
+        dproj.ProjectionEvidence { ..receipt, after: p_unbound });
 
     let ok: bool = r_ro.stage == 9 && !r_ro.applied
         && !r_unauth.authorized && r_unauth.refusal_code == 2
@@ -47,6 +61,9 @@ test diagnostic_repair_lifecycle_and_projection_health() -> (result: TestResult)
         && r_cp.stage == 7 && !r_cp.deterministic_repair_eligible && r_cp.refusal_code == 3
         && r_env.stage == 5 && r_env.refusal_code == 5
         && !pr_den.repaired && pr_den.refusal_code == 2 && pr_den.before_health == 2
+        && missing.repaired && !missing.verified_healthy && missing.after_health == 2
+        && !moved.verified_healthy && moved.refusal_code == 4
+        && !stale.verified_healthy && stale.after_health == 2
         && pr_ok.repaired && pr_ok.verified_healthy && pr_ok.before_health == 2 && pr_ok.after_health == 0
         && pr_ok.after_state.structure_provider_bound && pr_ok.after_state.projection_epoch == 5;
 

@@ -7,6 +7,7 @@ use mncs.test.suite;
 use mncs.vm.dag.v1 as dag;
 use mncs.vm.session.v1 as vm_sess;
 use mncs.doctor.orchestrator.v1 as doc_orch;
+use mncs.doctor.projection_health.v1 as proj;
 
 fn put_u16(buf: [byte; 160], off: u64, v: u64) -> (result: [byte; 160]) {
     let b0: [byte; 160] = replace(buf, off, (v & 255) as byte);
@@ -90,12 +91,30 @@ test doctor_cli_parsing() -> (result: TestResult) {
     ));
 }
 
+fn stale_projection(bound: bool) -> (result: proj.ProjectionState) {
+    let before: proj.ProjectionState = proj.ProjectionState {
+        projection_present: true, structure_provider_bound: bound,
+        source_epoch: 5, projection_epoch: 4, source_digest_hash: 999,
+        projected_digest_hash: 888, docs_in_sync: false
+    };
+    return before;
+}
+
+fn confirmed(before: proj.ProjectionState) -> (result: proj.ProjectionEvidence) {
+    return proj.ProjectionEvidence {
+        applied: true, observed: true, after: proj.ProjectionState {
+            ..before, structure_provider_bound: true, projection_epoch: 5,
+            projected_digest_hash: 999, docs_in_sync: true }
+    };
+}
+
 test authorized_projection_repair_and_live_vm_debug() -> (result: TestResult) {
     let img: [byte; 160] = build_alpine_page_budget_image();
     let fits_h: u64 = vm_sess.fnv1a_bytes([102, 105, 116, 115]);
     // Unbound structure-verdict provider (before=2) + stale epoch (4 < 5) -> repaired & verified (after=0, stage=12)
-    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.doctor_diagnose_and_repair(
-        true, true, true, false, 5, 4, 999, 888,
+    let before: proj.ProjectionState = stale_projection(false);
+    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.evaluate_projection_evidence(
+        true, true, before, confirmed(before),
         img[0..160], fits_h, 128, 256, false
     );
     return from_assertion(equals_bool(
@@ -112,8 +131,9 @@ test authorized_projection_repair_and_live_vm_debug() -> (result: TestResult) {
 test unauthorized_repair_refused() -> (result: TestResult) {
     let img: [byte; 160] = build_alpine_page_budget_image();
     let fits_h: u64 = vm_sess.fnv1a_bytes([102, 105, 116, 115]);
-    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.doctor_diagnose_and_repair(
-        false, true, true, false, 5, 4, 999, 888,
+    let before: proj.ProjectionState = stale_projection(false);
+    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.evaluate_projection_evidence(
+        false, true, before, confirmed(before),
         img[0..160], fits_h, 128, 256, false
     );
     return from_assertion(equals_bool(
@@ -125,8 +145,9 @@ test unauthorized_repair_refused() -> (result: TestResult) {
 }
 
 test malformed_vm_remains_unverified() -> (result: TestResult) {
-    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.doctor_diagnose_and_repair(
-        true, true, true, true, 5, 4, 999, 888, [0,1,2], 1, 128, 256, false
+    let before: proj.ProjectionState = stale_projection(true);
+    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.evaluate_projection_evidence(
+        true, true, before, confirmed(before), [0,1,2], 1, 128, 256, false
     );
     return from_assertion(equals_bool(true, out.projection_before == 1 && out.projection_after == 0
         && out.debug_diag_class == 6 && out.debug_owner_surface == 3
@@ -135,10 +156,22 @@ test malformed_vm_remains_unverified() -> (result: TestResult) {
 test pressure_refuses_mutation() -> (result: TestResult) {
     let img: [byte; 160] = build_alpine_page_budget_image();
     let h: u64 = vm_sess.fnv1a_bytes([102, 105, 116, 115]);
-    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.doctor_diagnose_and_repair(
-        true, true, true, true, 5, 4, 999, 888, img[0..160], h, 128, 256, true
+    let before: proj.ProjectionState = stale_projection(true);
+    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.evaluate_projection_evidence(
+        true, true, before, confirmed(before), img[0..160], h, 128, 256, true
     );
     return from_assertion(equals_bool(true, out.projection_before == 1 && out.projection_after == 1
         && out.lifecycle_stage == 7 && out.refusal_code == 3 && !out.repair_applied
         && !out.repair_verified && !out.healthy_after, 97302));
+}
+
+test permission_without_receipt_is_pending() -> (result: TestResult) {
+    let img: [byte; 160] = build_alpine_page_budget_image();
+    let h: u64 = vm_sess.fnv1a_bytes([102, 105, 116, 115]);
+    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.doctor_diagnose_and_repair(
+        true, true, true, false, 5, 4, 999, 888, img[0..160], h, 128, 256, false
+    );
+    return from_assertion(equals_bool(true, out.projection_before == 2 && out.projection_after == 2
+        && out.lifecycle_stage == 10 && !out.repair_applied && !out.repair_verified
+        && !out.healthy_after, 97303));
 }
