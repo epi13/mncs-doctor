@@ -8,7 +8,11 @@
 Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority.
 
 ```bash
-cargo test
+mncs-gen10 test tests/native/lifecycle_projection_tests.mncs --library src --library ../mncs-test/native --step-budget 100000000
+```
+
+```bash
+mncs-gen10 test tests/native/orchestrator_repair_tests.mncs --library src --library ../mncs-test/native --library ../mncs-vm/src --library ../mncs-stdlib/library --library ../mncs-debug/src --library ../mncs-environment/src --step-budget 100000000
 ```
 
 Declared capabilities (declarations do not establish execution health):
@@ -30,6 +34,12 @@ migration tooling.
 
 > `mncs-language` knows how to repair MNCS source.
 > `mncs-doctor` knows how to repair an MNCS project.
+
+## Historical CLI reference
+
+The following sections describe the former host CLI. The Gen-10 test
+commands above exercise the current native modules. An existing
+`target/release/mncs-doctor` binary may reject valid 0.19 sources.
 
 ## What it is
 
@@ -199,14 +209,9 @@ symlinks, and rolls back partial failures. Details: `docs/SAFETY.md`.
 
 ## Development
 
-```sh
-cargo build
-cargo test          # complete unit, command, parity, and capability suite
-cargo fmt --check
-cargo clippy -- -D warnings
-```
-
-Layout: `src/` (library modules + thin CLI), `tests/` (CLI matrix),
-`fixtures/` (repo shapes + 9.x migration corpus), `pressure/` (language
-gaps), `docs/` (architecture, safety, migration, exit codes).
-See `CONTRIBUTING.md`.
+Run the two commands under Project entry from the Doctor checkout with
+the sibling repositories in place. The first checks lifecycle and projection
+policy. The second exercises the VM through Debug, including malformed
+bytecode, denied repair and compiler pressure. These tests operate on
+in-memory projection records. They do not repair a checkout or certify
+the installed diagnostics executable.

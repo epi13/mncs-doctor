@@ -123,3 +123,22 @@ test unauthorized_repair_refused() -> (result: TestResult) {
         96203
     ));
 }
+
+test malformed_vm_remains_unverified() -> (result: TestResult) {
+    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.doctor_diagnose_and_repair(
+        true, true, true, true, 5, 4, 999, 888, [0,1,2], 1, 128, 256, false
+    );
+    return from_assertion(equals_bool(true, out.projection_before == 1 && out.projection_after == 0
+        && out.debug_diag_class == 6 && out.debug_owner_surface == 3
+        && !out.repair_verified && !out.healthy_after, 97301));
+}
+test pressure_refuses_mutation() -> (result: TestResult) {
+    let img: [byte; 160] = build_alpine_page_budget_image();
+    let h: u64 = vm_sess.fnv1a_bytes([102, 105, 116, 115]);
+    let out: doc_orch.DoctorWorkflowOutcome = doc_orch.doctor_diagnose_and_repair(
+        true, true, true, true, 5, 4, 999, 888, img[0..160], h, 128, 256, true
+    );
+    return from_assertion(equals_bool(true, out.projection_before == 1 && out.projection_after == 1
+        && out.lifecycle_stage == 7 && out.refusal_code == 3 && !out.repair_applied
+        && !out.repair_verified && !out.healthy_after, 97302));
+}

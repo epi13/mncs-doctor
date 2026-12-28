@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-doctor",
-  "revision": 11,
+  "revision": 12,
   "manifest_location": "in-repository",
   "authority": {
     "note": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority."
@@ -435,10 +435,46 @@
         "obligation": "self",
         "command": {
           "argv": [
-            "cargo",
-            "test"
+            "mncs-gen10",
+            "test",
+            "tests/native/orchestrator_repair_tests.mncs",
+            "--library",
+            "src",
+            "--library",
+            "../mncs-test/native",
+            "--library",
+            "../mncs-vm/src",
+            "--library",
+            "../mncs-stdlib/library",
+            "--library",
+            "../mncs-debug/src",
+            "--library",
+            "../mncs-environment/src",
+            "--step-budget",
+            "100000000"
           ],
           "timeout_seconds": 1800
+        }
+      },
+      {
+        "test": "doctor-lifecycle",
+        "covers": [
+          "projection-health"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "mncs-gen10",
+            "test",
+            "tests/native/lifecycle_projection_tests.mncs",
+            "--library",
+            "src",
+            "--library",
+            "../mncs-test/native",
+            "--step-budget",
+            "100000000"
+          ],
+          "timeout_seconds": 120
         }
       }
     ]

@@ -31,7 +31,12 @@
         "src/main.rs",
         "src/fix.rs",
         "src/transaction.rs",
-        "src/verify.rs"
+        "src/verify.rs",
+        "mncs/doctor/remediate.mncs",
+        "mncs/doctor_family.mncs",
+        "mncs/doctor/family.backend.json",
+        "src/generated/doctor_version.rs",
+        "src/mncs_runtime.rs"
       ],
       "invocation": {
         "fixed_argv": [
@@ -52,6 +57,11 @@
       "fingerprint_sources": [
         "src/health.rs",
         "src/architecture_knowledge.rs",
+        "mncs/doctor/architecture.mncs",
+        "mncs/doctor_family.mncs",
+        "mncs/doctor/family.backend.json",
+        "src/generated/doctor_version.rs",
+        "src/mncs_runtime.rs",
         "src/language_knowledge.rs",
         "src/verify.rs"
       ],
@@ -226,6 +236,29 @@
       "required": false
     },
     {
+      "contract": "mncs-forge.provider-artifact-execution",
+      "envelope": {
+        "op": "any"
+      },
+      "evidence": {
+        "kind": "python-provider-import",
+        "source": "tools/projections.py"
+      },
+      "required": true,
+      "version": "2"
+    },
+    {
+      "contract": "mncs-stdlib.stdlib-source",
+      "envelope": {
+        "op": "any"
+      },
+      "evidence": {
+        "kind": "native-import",
+        "source": "mncs/doctor/architecture.mncs"
+      },
+      "required": true
+    },
+    {
       "contract": "mncs-commons.family-change",
       "envelope": {
         "op": "any"
@@ -235,6 +268,17 @@
         "source": "mncs/doctor/family_change.mncs"
       },
       "required": false
+    },
+    {
+      "contract": "mncs-commons.family-remediation",
+      "envelope": {
+        "op": "any"
+      },
+      "evidence": {
+        "kind": "native-import",
+        "source": "mncs/doctor/remediate.mncs"
+      },
+      "required": true
     },
     {
       "contract": "canonical-vm-artifact",
@@ -257,11 +301,14 @@
       "required": false
     }
   ],
-  "entry": [],
+  "entry": [
+    "mncs-gen10 test tests/native/lifecycle_projection_tests.mncs --library src --library ../mncs-test/native --step-budget 100000000",
+    "mncs-gen10 test tests/native/orchestrator_repair_tests.mncs --library src --library ../mncs-test/native --library ../mncs-vm/src --library ../mncs-stdlib/library --library ../mncs-debug/src --library ../mncs-environment/src --step-budget 100000000"
+  ],
   "purpose": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority.",
   "repository": "mncs-doctor",
   "schema_version": "mncs.project-view/1",
-  "source_identity": "sha256:3458f9a8822c9f6710b86ddadf1b52fe7b0892cc5dc83620861eb21eace9c910",
+  "source_identity": "sha256:022782792216bf4f4067dd15d2295baed04b159f96f7d6f185212cb45cec388c",
   "structure": {
     "layout": "mncs.repository-layout/1",
     "surfaces": [
@@ -311,29 +358,25 @@
         "path": "src/transaction.rs"
       },
       {
-        "artifact_class": "authoritative",
-        "authority": "mncs-doctor",
-        "class": "canonical",
+        "class": "host-boundary",
         "classification": {
-          "authority": "canonical",
-          "boundary_kind": "none",
-          "lifecycle": "temporary",
-          "semantic_role": "temporary-host-semantic"
+          "authority": "none",
+          "boundary_kind": "filesystem",
+          "lifecycle": "active",
+          "semantic_role": "platform-adapter"
         },
-        "note": "Current host health/validation policy pending bounded native parity; Standard schema authority is external.",
+        "note": "Host collects repository facts and findings; the verified MNCS health kernel owns status classification and aggregation. Standard schema authority is external.",
         "path": "src/health.rs"
       },
       {
-        "artifact_class": "authoritative",
-        "authority": "mncs-doctor",
-        "class": "canonical",
+        "class": "host-boundary",
         "classification": {
-          "authority": "canonical",
-          "boundary_kind": "none",
-          "lifecycle": "temporary",
-          "semantic_role": "temporary-host-semantic"
+          "authority": "none",
+          "boundary_kind": "filesystem",
+          "lifecycle": "active",
+          "semantic_role": "platform-adapter"
         },
-        "note": "Doctor-specific validation projection; does not replace Commons architecture validation.",
+        "note": "Reads the Commons JSON projection and local claims, observes filesystem existence, marshals bounded facts, and renders diagnostics; MNCS owns architecture validation decisions.",
         "path": "src/architecture_knowledge.rs"
       },
       {
