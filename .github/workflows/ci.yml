@@ -102,7 +102,11 @@ jobs:
           if "${runner[@]}" bin/mncs-doctor unknown; then exit 1; fi
           while read -ra cmd; do
             echo "${cmd[1]}"
-            "${runner[@]}" "${cmd[@]}" </dev/null > "target/receipts/${cmd[1]}.json"
+            report="target/receipts/${cmd[1]}"
+            "${runner[@]}" "${cmd[@]}" --result "$report.json" </dev/null > "$report.txt"
+            test "$(wc -c < "$report.txt")" -lt 32768
+            grep -q '^native mncs-test: PASS' "$report.txt"
+            sed -n 's/^selection: //p' "$report.txt" | jq -se --slurpfile full "$report.json" 'length == 1 and .[0] == $full[0].selection'
           done < <(jq -r '.contracts.tests[].command.argv|@tsv' .mncs/project.json | tr -d '\r')
           jq -se 'length==3 and ([.[].summary.passed]|add)==10 and all(.[]; .verdict=="PASS" and .execution.fallback==false and .execution.host_subprocesses==0 and .summary.passed==.selection.available_test_count)' target/receipts/*-tests.json
           tail -n +2 bin/mncs-doctor > target/routes.json

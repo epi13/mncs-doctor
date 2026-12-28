@@ -294,7 +294,7 @@
             "--step-budget",
             "100000000",
             "--format",
-            "json"
+            "text"
           ],
           "timeout_seconds": 900,
           "toolchains": {
@@ -318,7 +318,7 @@
             "--step-budget",
             "100000000",
             "--format",
-            "json"
+            "text"
           ],
           "timeout_seconds": 900,
           "toolchains": {
@@ -342,7 +342,7 @@
             "--step-budget",
             "100000000",
             "--format",
-            "json"
+            "text"
           ],
           "timeout_seconds": 900,
           "toolchains": {

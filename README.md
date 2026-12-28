@@ -39,6 +39,12 @@ migration tooling.
 
 ## Native launcher
 
+The registered Environment tests return the native verdict and selected case
+identities in text form so the result fits the invocation capture limit.
+For a full diagnostic report, use the JSON commands above or append
+`--result report.json` to a text run. CI checks the selected cases against
+that report from the same execution.
+
 Install Gen-10 on PATH with sibling Test, Stdlib, Environment, VM and Debug checkouts at the revisions pinned in CI. On Windows prefix the commands above with `mncs-gen10.exe run-launcher`.
 
 Run `bin/mncs-doctor family` for the frozen WASM cases. The `diagnose` and `verify-repair` routes take Gen-10 typed arguments via `--args FILE`. They evaluate supplied projection state and repair evidence without changing files. The retired compiler VM Python providers are unavailable.
