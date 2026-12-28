@@ -76,3 +76,8 @@ jobs:
               and .summary.passed > 0 and .summary.passed == .selection.available_test_count' "$RUNNER_TEMP/result.json"
             jq -c '{suite: .scope, summary, backend: .execution.backend}' "$RUNNER_TEMP/result.json"
           done < <(jq -c '.contracts.tests[].command.argv' "$manifest")
+          artifact=mncs/doctor/family.backend.json
+          test "$(sha256sum "$artifact" | cut -d' ' -f1)" = \
+            "$(jq -r .family_artifact_sha256 mncs/doctor/source-hash-inputs.json)"
+          "$cli" experiment execute "$artifact" fixtures/backend/family-corpus.json |
+            jq -e 'length == 10 and all(.[]; .status == "returned" and .expectation_met == true)'

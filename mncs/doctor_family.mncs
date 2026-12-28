@@ -18,19 +18,12 @@ use doctor.verify.v1 as verify;
 use doctor.version.v1 as version;
 
 fn discovery_code() -> (result: discovery.FileClass) {
-    let f0: [byte; 64] = [0; 64];
-    let f1: [byte; 64] = replace(replace(replace(replace(replace(replace(replace(f0,
-        0, 99), 1, 97), 2, 110), 3, 100), 4, 105), 5, 100), 6, 97);
-    let f2: [byte; 64] = replace(replace(replace(replace(replace(replace(replace(f1,
-        7, 116), 8, 101), 9, 46), 10, 109), 11, 110), 12, 99), 13, 115);
     let filename: discovery.TextView = discovery.TextView {
-        bytes: f2,
+        bytes: [99, 97, 110, 100, 105, 100, 97, 116, 101, 46, 109, 110, 99, 115],
         length: 14,
     };
-    let e0: [byte; 64] = [0; 64];
-    let e1: [byte; 64] = replace(replace(replace(replace(e0, 0, 109), 1, 110), 2, 99), 3, 115);
     let extension: discovery.TextView = discovery.TextView {
-        bytes: e1,
+        bytes: [109, 110, 99, 115],
         length: 4,
     };
     let name: discovery.NameView = discovery.NameView {
