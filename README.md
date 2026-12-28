@@ -15,6 +15,10 @@ mncs-gen10 test tests/native/lifecycle_projection_tests.mncs --library src --lib
 mncs-gen10 test tests/native/orchestrator_repair_tests.mncs --library src --library ../mncs-test/native --library ../mncs-vm/src --library ../mncs-stdlib/library --library ../mncs-debug/src --library ../mncs-environment/src --step-budget 100000000
 ```
 
+```bash
+mncs-gen10 test tests/native/projection_cli_tests.mncs --library src --library mncs --library ../mncs-stdlib/library --library ../mncs-test/native --step-budget 100000000
+```
+
 Declared capabilities (declarations do not establish execution health):
 
 - `compiler-vm-health/1` — selected-compiler-runtime-consumer (experimental)
@@ -215,3 +219,19 @@ policy. The second exercises the VM through Debug, including malformed
 bytecode, denied repair and compiler pressure. These tests operate on
 in-memory projection records. They do not repair a checkout or certify
 the installed diagnostics executable.
+
+## Projection facts provider
+
+Environment invokes the read-only `projection-health/1` contract through
+`apps/projection-health.json`. The manifest binds the Gen-10 launcher with
+the sibling Stdlib library and disables cache writes on read-only checkouts.
+The native application accepts exactly `--facts-json` and one bounded JSON
+argument. Use `{"structure":[1,0,0]}` for a known profile with no missing or
+ambiguous paths. Unknown authority with no reported gaps remains unknown.
+
+Health requests contain the nine binary facts in `doctor.projection.v1`
+parameter order and three repair flags for ownership, claim and confinement.
+For example, `{"health":[1,1,1,1,1,1,0,1,0],"repair":[1,0,1]}` reports
+stale with repair denied. A repair decision authorizes no write on its own.
+Environment retains the invocation receipt. The provider emits no synthetic
+Forge receipts. Invalid requests exit 2 with no verdict.

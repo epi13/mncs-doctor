@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-doctor",
-  "revision": 12,
+  "revision": 13,
   "manifest_location": "in-repository",
   "authority": {
     "note": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority."
@@ -242,18 +242,22 @@
         ],
         "fingerprint_sources": [
           "mncs/doctor/projection.mncs",
-          "mncs/doctor/projection_provider.mncs",
-          "tools/projections.py",
-          ".mncs/projection-artifact.json"
+          "src/doctor/projection_cli.mncs",
+          "apps/projection-health.json"
         ],
         "invocation": {
-          "kind": "python",
-          "path": "tools/projections.py",
-          "toolchain": {
-            "repository": "mncs-language",
-            "path": "target/release/mncs"
-          },
-          "toolchain_env": "MNCS_BIN"
+          "kind": "binary",
+          "name": "mncs-gen10",
+          "fixed_argv": [
+            "run-app",
+            "apps/projection-health.json",
+            "--no-cache",
+            "--library",
+            "../mncs-stdlib/library",
+            "--step-budget",
+            "20000000",
+            "--"
+          ]
         }
       },
       {
@@ -469,6 +473,31 @@
             "tests/native/lifecycle_projection_tests.mncs",
             "--library",
             "src",
+            "--library",
+            "../mncs-test/native",
+            "--step-budget",
+            "100000000"
+          ],
+          "timeout_seconds": 120
+        }
+      },
+      {
+        "test": "doctor-projection-cli",
+        "covers": [
+          "projection-health"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "mncs-gen10",
+            "test",
+            "tests/native/projection_cli_tests.mncs",
+            "--library",
+            "src",
+            "--library",
+            "mncs",
+            "--library",
+            "../mncs-stdlib/library",
             "--library",
             "../mncs-test/native",
             "--step-budget",

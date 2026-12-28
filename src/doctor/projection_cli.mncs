@@ -1,0 +1,132 @@
+mncs 0.19;
+
+// Bounded transport for the two fact vectors emitted by Environment.
+// Verdicts and repair decisions belong to doctor.projection.v1.
+module mncs.doctor.projection_cli.v1;
+
+use mncs.std.application.v1 as app;
+use mncs.std.byte_writer.v1 as bw;
+use mncs.std.decimal.v1 as dec;
+use doctor.projection.v1 as policy;
+
+record Facts {
+    at: u64,
+    values: [u64; 12]
+}
+
+// 1025 is outside every permitted argument. Propagate it on any parse error.
+fn space(data: [byte; up_to 1024], at: u64) -> (result: u64) {
+    if at >= data.len { return at; }
+    let rest: [byte; up_to 1024] = data[at..data.len];
+    iterate i over rest carrying pos: u64 = at {
+        let b: byte = rest[i];
+        next pos = select(pos == at +% i && (b == 32 || b == 10 || b == 13 || b == 9), pos +% 1, pos);
+    }
+    return pos;
+}
+
+fn literal(data: [byte; up_to 1024], at: u64, token: [byte; up_to 64]) -> (result: u64) {
+    let pos: u64 = space(data, at);
+    if pos > data.len || pos +% token.len > data.len { return 1025; }
+    iterate i over token carrying same: bool = true {
+        next same = same && data[pos +% i] == token[i];
+    }
+    return select(same, pos +% token.len, 1025);
+}
+
+fn number(data: [byte; up_to 1024], facts: Facts, index: u64, flag: bool) -> (result: Facts) {
+    let pos: u64 = space(data, facts.at);
+    if pos >= data.len || index >= 12 { return Facts { ..facts, at: 1025 }; }
+    let rest: [byte; up_to 1024] = data[pos..data.len];
+    iterate i over rest carrying stop: u64 = pos {
+        next stop = select(stop == pos +% i && rest[i] >= 48 && rest[i] <= 57, stop +% 1, stop);
+    }
+    let parsed: DecimalState = dec.extend(dec.begin(), data, pos, stop);
+    if !dec.accepted(parsed) || (parsed.digits > 1 && data[pos] == 48) || (flag && parsed.value > 1) {
+        return Facts { ..facts, at: 1025 };
+    }
+    return Facts { at: stop, values: replace(facts.values, index, parsed.value) };
+}
+
+fn read_facts(data: [byte; up_to 1024], input: Facts, base: u64, count: u64, flags: bool) -> (result: Facts) {
+    let colon: u64 = literal(data, input.at, [58]);
+    let start: u64 = literal(data, colon, [91]);
+    iterate i up_to 9 carrying facts: Facts = Facts { ..input, at: start } {
+        let pos: u64 = select(i == 0, facts.at, literal(data, facts.at, [44]));
+        let item: Facts = number(data, Facts { ..facts, at: pos }, base +% i, flags || i == 0);
+        next facts = select(i < count, item, facts);
+    }
+    return Facts { ..facts, at: literal(data, facts.at, [93]) };
+}
+
+fn complete(data: [byte; up_to 1024], facts: Facts) -> (result: bool) {
+    return space(data, literal(data, facts.at, [125])) == data.len;
+}
+
+fn invalid() -> (result: app.ApplicationExit) {
+    return app.failure([105, 110, 118, 97, 108, 105, 100, 32, 112, 114, 111, 106, 101, 99, 116, 105, 111, 110, 32, 102, 97, 99, 116, 115], 2);
+}
+
+fn status_name(code: u64) -> (result: [byte; up_to 64]) {
+    if code == 0 { return [99, 117, 114, 114, 101, 110, 116]; } // current
+    if code == 1 { return [115, 116, 97, 108, 101]; } // stale
+    if code == 2 { return [109, 105, 115, 115, 105, 110, 103]; } // missing
+    if code == 3 { return [114, 101, 110, 100, 101, 114, 101, 114, 45, 111, 117, 116, 100, 97, 116, 101, 100]; } // renderer-outdated
+    if code == 4 { return [115, 111, 117, 114, 99, 101, 45, 117, 110, 97, 118, 97, 105, 108, 97, 98, 108, 101]; } // source-unavailable
+    if code == 5 { return [116, 97, 114, 103, 101, 116, 45, 111, 99, 99, 117, 112, 105, 101, 100]; } // target-occupied
+    if code == 6 { return [109, 97, 110, 117, 97, 108, 45, 100, 105, 118, 101, 114, 103, 101, 110, 99, 101]; } // manual-divergence
+    if code == 7 { return [109, 97, 108, 102, 111, 114, 109, 101, 100, 45, 109, 105, 120, 101, 100, 45, 112, 114, 111, 106, 101, 99, 116, 105, 111, 110]; } // malformed-mixed-projection
+    if code == 8 { return [102, 97, 105, 108, 101, 100, 45, 118, 97, 108, 105, 100, 97, 116, 105, 111, 110]; } // failed-validation
+    if code == 9 { return [98, 108, 111, 99, 107, 101, 100, 45, 114, 101, 112, 97, 105, 114]; } // blocked-repair
+    return [];
+}
+
+fn structure(facts: Facts) -> (result: app.ApplicationExit) {
+    let v: [u64; 12] = facts.values;
+    let code: u64 = policy.structure_conformance(v[0], v[1], v[2]);
+    let head: ByteWriter = bw.append(bw.open(), [123, 34, 115, 99, 104, 101, 109, 97, 95, 118, 101, 114, 115, 105, 111, 110, 34, 58, 34, 109, 110, 99, 115, 46, 112, 114, 111, 106, 101, 99, 116, 105, 111, 110, 45, 115, 116, 114, 117, 99, 116, 117, 114, 101, 47, 49, 34, 44, 34, 115, 116, 97, 116, 101, 34, 58, 34]);
+    let state: [byte; up_to 16] = select(code == 0, [102, 97, 105, 108], select(code == 1, [112, 97, 115, 115], [117, 110, 107, 110, 111, 119, 110]));
+    return app.success(bw.finish(bw.append(bw.append(head, state), [34,125,10])));
+}
+
+fn health(facts: Facts) -> (result: app.ApplicationExit) {
+    let v: [u64; 12] = facts.values;
+    let code: u64 = policy.health(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]);
+    let decision: u64 = policy.repair(code, v[9], v[10], v[11]);
+    let name: [byte; up_to 64] = status_name(code);
+    if name.len == 0 || decision > 2 { return invalid(); }
+    let head: ByteWriter = bw.append(bw.open(), [123, 34, 115, 99, 104, 101, 109, 97, 95, 118, 101, 114, 115, 105, 111, 110, 34, 58, 34, 109, 110, 99, 115, 46, 112, 114, 111, 106, 101, 99, 116, 105, 111, 110, 45, 104, 101, 97, 108, 116, 104, 47, 49, 34, 44, 34, 115, 116, 97, 116, 117, 115, 34, 58, 34]);
+    let status: ByteWriter = bw.append(head, name);
+    let coded: ByteWriter = bw.put_u64(bw.append(status, [34, 44, 34, 99, 111, 100, 101, 34, 58]), code);
+    let out: ByteWriter = bw.put_u64(bw.append(coded, [44, 34, 114, 101, 112, 97, 105, 114, 34, 58]), decision);
+    return app.success(bw.finish(bw.append(out, [125,10])));
+}
+
+// Admit only the two declared object shapes, in either key order.
+fn request(data: [byte; up_to 1024]) -> (result: app.ApplicationExit) {
+    let start: u64 = literal(data, 0, [123]);
+    let shape: u64 = literal(data, start, [34, 115, 116, 114, 117, 99, 116, 117, 114, 101, 34]);
+    if shape < 1025 {
+        let s: Facts = read_facts(data, Facts { at: shape, values: [0; 12] }, 0, 3, false);
+        if !complete(data, s) { return invalid(); }
+        return structure(s);
+    }
+    let key: u64 = literal(data, start, [34, 104, 101, 97, 108, 116, 104, 34]);
+    let first: bool = key < 1025;
+    let from: u64 = select(first, key, literal(data, start, [34, 114, 101, 112, 97, 105, 114, 34]));
+    let a: Facts = read_facts(data, Facts { at: from, values: [0; 12] },
+        select(first, 0, 9), select(first, 9, 3), true);
+    let comma: u64 = literal(data, a.at, [44]);
+    let second: u64 = select(first, literal(data, comma, [34, 114, 101, 112, 97, 105, 114, 34]), literal(data, comma, [34, 104, 101, 97, 108, 116, 104, 34]));
+    let b: Facts = read_facts(data, Facts { ..a, at: second },
+        select(first, 9, 0), select(first, 3, 9), true);
+    if !complete(data, b) { return invalid(); }
+    return health(b);
+}
+
+fn main(ctx: app.ApplicationContext) -> (result: app.ApplicationExit) {
+    if !app.context_is_bounded(ctx) || ctx.argv_count != 2 { return invalid(); }
+    if ctx.argv[0].len != 12 || literal(ctx.argv[0], 0, [45, 45, 102, 97, 99, 116, 115, 45, 106, 115, 111, 110]) != 12 { return invalid(); }
+    return request(ctx.argv[1]);
+}
+

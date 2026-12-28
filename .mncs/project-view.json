@@ -116,18 +116,22 @@
       ],
       "fingerprint_sources": [
         "mncs/doctor/projection.mncs",
-        "mncs/doctor/projection_provider.mncs",
-        "tools/projections.py",
-        ".mncs/projection-artifact.json"
+        "src/doctor/projection_cli.mncs",
+        "apps/projection-health.json"
       ],
       "invocation": {
-        "kind": "python",
-        "path": "tools/projections.py",
-        "toolchain": {
-          "path": "target/release/mncs",
-          "repository": "mncs-language"
-        },
-        "toolchain_env": "MNCS_BIN"
+        "fixed_argv": [
+          "run-app",
+          "apps/projection-health.json",
+          "--no-cache",
+          "--library",
+          "../mncs-stdlib/library",
+          "--step-budget",
+          "20000000",
+          "--"
+        ],
+        "kind": "binary",
+        "name": "mncs-gen10"
       },
       "kind": "semantic-projection-health-and-targeted-repair",
       "stability": "experimental",
@@ -303,12 +307,13 @@
   ],
   "entry": [
     "mncs-gen10 test tests/native/lifecycle_projection_tests.mncs --library src --library ../mncs-test/native --step-budget 100000000",
-    "mncs-gen10 test tests/native/orchestrator_repair_tests.mncs --library src --library ../mncs-test/native --library ../mncs-vm/src --library ../mncs-stdlib/library --library ../mncs-debug/src --library ../mncs-environment/src --step-budget 100000000"
+    "mncs-gen10 test tests/native/orchestrator_repair_tests.mncs --library src --library ../mncs-test/native --library ../mncs-vm/src --library ../mncs-stdlib/library --library ../mncs-debug/src --library ../mncs-environment/src --step-budget 100000000",
+    "mncs-gen10 test tests/native/projection_cli_tests.mncs --library src --library mncs --library ../mncs-stdlib/library --library ../mncs-test/native --step-budget 100000000"
   ],
   "purpose": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority.",
   "repository": "mncs-doctor",
   "schema_version": "mncs.project-view/1",
-  "source_identity": "sha256:022782792216bf4f4067dd15d2295baed04b159f96f7d6f185212cb45cec388c",
+  "source_identity": "sha256:a965b3934865baf424161806e02af07df362ba0978080bff3255454c81df1b7f",
   "structure": {
     "layout": "mncs.repository-layout/1",
     "surfaces": [

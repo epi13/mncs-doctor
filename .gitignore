@@ -4,3 +4,9 @@
 *.doctor-tmp-*
 .DS_Store
 .mncs/doctor/
+
+# Nested linked checkouts and generated launcher or interpreter caches.
+/.worktrees/
+/.mncs/cache/native-applications/
+/tools/__pycache__/
+/tests/__pycache__/
