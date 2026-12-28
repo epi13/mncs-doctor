@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-doctor",
-  "revision": 15,
+  "revision": 16,
   "manifest_location": "in-repository",
   "authority": {
     "note": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority."
@@ -265,6 +265,17 @@
           "source": "mncs/doctor/remediate.mncs",
           "kind": "native-import"
         }
+      },
+      {
+        "contract": "mncs-vm.vm-artifact",
+        "envelope": {
+          "op": "any"
+        },
+        "required": true,
+        "evidence": {
+          "source": "tests/native/orchestrator_repair_tests.mncs",
+          "kind": "native-import"
+        }
       }
     ],
     "tests": [
@@ -285,7 +296,13 @@
             "--format",
             "json"
           ],
-          "timeout_seconds": 900
+          "timeout_seconds": 900,
+          "toolchains": {
+            "MNCS_GEN10_PATCH_DIR": {
+              "repository": "mncs-compiler",
+              "path": "bootstrap/gen10"
+            }
+          }
         }
       },
       {
@@ -303,7 +320,13 @@
             "--format",
             "json"
           ],
-          "timeout_seconds": 900
+          "timeout_seconds": 900,
+          "toolchains": {
+            "MNCS_GEN10_PATCH_DIR": {
+              "repository": "mncs-compiler",
+              "path": "bootstrap/gen10"
+            }
+          }
         }
       },
       {
@@ -321,7 +344,13 @@
             "--format",
             "json"
           ],
-          "timeout_seconds": 900
+          "timeout_seconds": 900,
+          "toolchains": {
+            "MNCS_GEN10_PATCH_DIR": {
+              "repository": "mncs-compiler",
+              "path": "bootstrap/gen10"
+            }
+          }
         }
       }
     ]

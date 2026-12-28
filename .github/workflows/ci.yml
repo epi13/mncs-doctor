@@ -46,8 +46,12 @@ jobs:
         working-directory: bootstrap
         shell: bash
         run: |
+          patch_dir=$(jq -er '
+            [.contracts.tests[].command.toolchains.MNCS_GEN10_PATCH_DIR] | unique |
+            select(. == [{"repository":"mncs-compiler","path":"bootstrap/gen10"}]) | .[0].path
+          ' ../mncs-doctor/.mncs/project.json | tr -d '\r')
           for patch in windows-publication owned-admission paged-observation application-stdin static-proofs native-call-files native-cache-lock inventory-closure test-receipt; do
-            git apply --cached "../compiler/bootstrap/gen10/$patch.patch"
+            git apply --cached "../compiler/$patch_dir/$patch.patch"
           done
           git checkout-index -f -a
       - uses: actions/checkout@v6

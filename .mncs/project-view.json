@@ -185,6 +185,17 @@
         "source": "mncs/doctor/remediate.mncs"
       },
       "required": true
+    },
+    {
+      "contract": "mncs-vm.vm-artifact",
+      "envelope": {
+        "op": "any"
+      },
+      "evidence": {
+        "kind": "native-import",
+        "source": "tests/native/orchestrator_repair_tests.mncs"
+      },
+      "required": true
     }
   ],
   "entry": [
@@ -195,7 +206,7 @@
   "purpose": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority.",
   "repository": "mncs-doctor",
   "schema_version": "mncs.project-view/1",
-  "source_identity": "sha256:61b0aaa699be7cdad6ec55f479d606547f5de2e3e8fb1ba2798d71101bc2e09e",
+  "source_identity": "sha256:87288aa9905fa453f7de4c30fe74c64dcb619b93f829d73af1d763f93678317e",
   "structure": {
     "layout": "mncs.repository-layout/1",
     "surfaces": [
