@@ -3,47 +3,76 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.96"
-          components: rustfmt, clippy
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - name: Build the locked MNCS language CLI
+          path: mncs-doctor
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-language
+          ref: f06513c35583ab74258b360ca4a903d9b487f14f
+          path: mncs-language
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-environment
+          ref: eeaf840937cd24d8abe82e78e934f11699d3dcbc
+          path: mncs-environment
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-debug
+          ref: 2a12110e4b676b65911bde4a6250f643e9c63780
+          path: mncs-debug
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-vm
+          ref: 3b54504212cc68374bd0948fdc5faad4ce299732
+          path: mncs-vm
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-test
+          ref: 312bb983067d60b160424fe5397e9a53b917dad5
+          path: mncs-test
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-stdlib
+          ref: 90eaa0c5a94355ab7f3ecaf46c0f93c79d62e4b0
+          path: mncs-stdlib
+          persist-credentials: false
+      - name: Build pinned Gen-10 host CLI
+        run: cargo build --locked --manifest-path mncs-language/Cargo.toml -p mncs-cli
+      - name: Verify every native suite declared by Doctor
+        working-directory: mncs-doctor
         run: |
-          language_revision="$(python3 - <<'PY'
-          import tomllib
-
-          with open("Cargo.lock", "rb") as lock_file:
-              lock = tomllib.load(lock_file)
-          source = next(
-              package["source"]
-              for package in lock["package"]
-              if package["name"] == "mncs-embed"
-              and package.get("source", "").startswith(
-                  "git+https://github.com/epi13/mncs-language?"
-              )
-          )
-          print(source.rsplit("#", 1)[1])
-          PY
-          )"
-          language_root="$RUNNER_TEMP/mncs-language"
-          git init "$language_root"
-          git -C "$language_root" remote add origin https://github.com/epi13/mncs-language.git
-          git -C "$language_root" fetch --depth=1 origin "$language_revision"
-          git -C "$language_root" checkout --detach FETCH_HEAD
-          test "$(git -C "$language_root" rev-parse HEAD)" = "$language_revision"
-          cargo build --locked --manifest-path "$language_root/Cargo.toml" -p mncs-cli
-          language_cli="$language_root/target/debug/mncs"
-          test -x "$language_cli"
-          language_help="$("$language_cli" --help 2>&1)"
-          printf '%s\n' "$language_help" | grep -q 'source-study'
-          echo "MNCS_CLI=$language_cli" >> "$GITHUB_ENV"
-      - name: Verify the Doctor projection toolchain binding
-        run: python3 -m unittest discover -s tests -p 'test_projection_toolchain.py' -v
-      - run: cargo test
+          set -euo pipefail
+          manifest=.mncs/project.json
+          cli=../mncs-language/target/debug/mncs
+          jq -e '.contracts.tests | length > 0' "$manifest"
+          diff -u <(printf '%s\n' tests/native/*.mncs | sort) \
+                  <(jq -r '.contracts.tests[].command.argv[2]' "$manifest" | sort)
+          while IFS= read -r command; do
+            mapfile -t argv < <(jq -r '.[]' <<< "$command")
+            test "${argv[0]}" = mncs-gen10
+            test "${argv[1]}" = test
+            "$cli" "${argv[@]:1}" --format json > "$RUNNER_TEMP/result.json" || {
+              head -c 4096 "$RUNNER_TEMP/result.json"
+              exit 1
+            }
+            jq -e '.verdict == "PASS" and .execution.fallback == false
+              and .summary.passed > 0 and .summary.passed == .selection.available_test_count' "$RUNNER_TEMP/result.json"
+            jq -c '{suite: .scope, summary, backend: .execution.backend}' "$RUNNER_TEMP/result.json"
+          done < <(jq -c '.contracts.tests[].command.argv' "$manifest")
