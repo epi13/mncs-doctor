@@ -245,8 +245,8 @@
         "op": "any"
       },
       "evidence": {
-        "kind": "python-provider-import",
-        "source": "tools/projections.py"
+        "kind": "provider-artifact-declaration",
+        "source": ".mncs/projection-artifact.json"
       },
       "required": true,
       "version": "2"
@@ -313,7 +313,7 @@
   "purpose": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority.",
   "repository": "mncs-doctor",
   "schema_version": "mncs.project-view/1",
-  "source_identity": "sha256:a965b3934865baf424161806e02af07df362ba0978080bff3255454c81df1b7f",
+  "source_identity": "sha256:520f06a342abfedc1c9ea4715b409a1de1b0ee7e45ff28202cdc8c39c4fd1344",
   "structure": {
     "layout": "mncs.repository-layout/1",
     "surfaces": [

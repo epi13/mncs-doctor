@@ -22,7 +22,7 @@
   },
   "source": {
     "repository": "mncs-doctor",
-    "path": "mncs/doctor/projection_provider.mncs"
+    "path": "mncs/doctor/projection/provider.mncs"
   },
   "admission": {
     "repository": "MNCS-Commons",
@@ -53,15 +53,11 @@
   "inputs": [
     {
       "repository": "mncs-doctor",
-      "path": "mncs/doctor/projection_provider.mncs"
+      "path": "mncs/doctor/projection/provider.mncs"
     },
     {
       "repository": "mncs-doctor",
       "path": "mncs/doctor/projection.mncs"
-    },
-    {
-      "repository": "mncs-doctor",
-      "path": "tools/projections.py"
     },
     {
       "repository": "mncs-doctor",

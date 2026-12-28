@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-doctor",
-  "revision": 13,
+  "revision": 14,
   "manifest_location": "in-repository",
   "authority": {
     "note": "Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority."
@@ -370,8 +370,8 @@
         },
         "required": true,
         "evidence": {
-          "source": "tools/projections.py",
-          "kind": "python-provider-import"
+          "source": ".mncs/projection-artifact.json",
+          "kind": "provider-artifact-declaration"
         }
       },
       {
