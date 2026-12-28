@@ -1,0 +1,154 @@
+#!/usr/bin/env -S mncs-gen10 run-launcher
+{
+  "schema_version": "mncs.launcher/1",
+  "descriptor": "../applications/launcher.json",
+  "step_budget": 2000000,
+  "inspect_arguments": 1,
+  "routes": {
+    "orchestrator-repair-tests": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/orchestrator_repair_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../src"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test/native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-vm/src"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib/library"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-debug/src"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-environment/src"
+        }
+      ]
+    },
+    "lifecycle-projection-tests": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/lifecycle_projection_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../src"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test/native"
+        }
+      ]
+    },
+    "projection-cli-tests": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/projection_cli_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../src"
+        },
+        "--library",
+        {
+          "relative": "../mncs"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib/library"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test/native"
+        }
+      ]
+    },
+    "projection-health": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "run-app",
+        {
+          "relative": "../apps/projection-health.json"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib/library"
+        },
+        "--step-budget",
+        "20000000",
+        "--"
+      ]
+    },
+    "family": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "experiment",
+        "execute",
+        {
+          "relative": "../mncs/doctor/family.backend.json"
+        },
+        {
+          "relative": "../fixtures/backend/family-corpus.json"
+        }
+      ]
+    },
+    "diagnose": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "call",
+        {
+          "relative": "../src/doctor/projection_health.mncs"
+        },
+        "--module",
+        "mncs.doctor.projection_health.v1",
+        "--function",
+        "diagnose_projection",
+        "--library",
+        {
+          "relative": "../src"
+        }
+      ]
+    },
+    "verify-repair": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "call",
+        {
+          "relative": "../src/doctor/projection_health.mncs"
+        },
+        "--module",
+        "mncs.doctor.projection_health.v1",
+        "--function",
+        "verify_projection_repair",
+        "--library",
+        {
+          "relative": "../src"
+        }
+      ]
+    }
+  }
+}

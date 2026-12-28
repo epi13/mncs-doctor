@@ -22,59 +22,16 @@
         "artifact_class": "authoritative"
       },
       {
-        "path": "src/discovery.rs",
-        "class": "host-boundary",
-        "note": "Filesystem/repository discovery boundary.",
+        "path": "src/doctor/",
+        "class": "canonical",
+        "note": "Native diagnostic and policy kernels.",
         "classification": {
-          "authority": "none",
+          "authority": "canonical",
           "lifecycle": "active",
-          "boundary_kind": "filesystem",
-          "semantic_role": "platform-adapter"
-        }
-      },
-      {
-        "path": "src/toolchain.rs",
-        "class": "host-boundary",
-        "note": "Compiler/process bootstrap and tool discovery boundary.",
-        "classification": {
-          "authority": "none",
-          "lifecycle": "active",
-          "boundary_kind": "compiler-bootstrap",
-          "semantic_role": "host-bootstrap"
-        }
-      },
-      {
-        "path": "src/transaction.rs",
-        "class": "host-boundary",
-        "note": "Transactional filesystem repair boundary.",
-        "classification": {
-          "authority": "none",
-          "lifecycle": "active",
-          "boundary_kind": "filesystem",
-          "semantic_role": "platform-adapter"
-        }
-      },
-      {
-        "path": "src/health.rs",
-        "class": "host-boundary",
-        "note": "Host collects repository facts and findings; the verified MNCS health kernel owns status classification and aggregation. Standard schema authority is external.",
-        "classification": {
-          "authority": "none",
-          "lifecycle": "active",
-          "boundary_kind": "filesystem",
-          "semantic_role": "platform-adapter"
-        }
-      },
-      {
-        "path": "src/architecture_knowledge.rs",
-        "class": "host-boundary",
-        "note": "Reads the Commons JSON projection and local claims, observes filesystem existence, marshals bounded facts, and renders diagnostics; MNCS owns architecture validation decisions.",
-        "classification": {
-          "authority": "none",
-          "lifecycle": "active",
-          "boundary_kind": "filesystem",
-          "semantic_role": "platform-adapter"
-        }
+          "boundary_kind": "none",
+          "semantic_role": "canonical-semantic"
+        },
+        "artifact_class": "authoritative"
       },
       {
         "path": "pressure/",
@@ -126,76 +83,69 @@
       {
         "contract": "repository-diagnostics",
         "version": "1",
-        "kind": "health-and-drift-tool",
+        "kind": "projection-diagnosis",
         "stability": "experimental",
         "effects": [
           "read"
         ],
         "fingerprint_sources": [
-          "src/",
+          "src/doctor/",
           "mncs/",
-          "README.md"
+          "apps/",
+          "applications/",
+          "bin/mncs-doctor"
         ],
         "invocation": {
           "kind": "executable",
-          "path": "target/release/mncs-doctor",
+          "path": "bin/mncs-doctor",
           "fixed_argv": [
-            "doctor"
+            "diagnose"
           ]
         }
       },
       {
         "contract": "repository-remediation",
         "version": "1",
-        "kind": "remediation-tool",
+        "kind": "repair-evidence-verification",
         "stability": "experimental",
         "effects": [
-          "write"
+          "read"
         ],
         "fingerprint_sources": [
-          "src/remediate.rs",
-          "src/main.rs",
-          "src/fix.rs",
-          "src/transaction.rs",
-          "src/verify.rs",
-          "mncs/doctor/remediate.mncs",
-          "mncs/doctor_family.mncs",
-          "mncs/doctor/family.backend.json",
-          "src/generated/doctor_version.rs",
-          "src/mncs_runtime.rs"
+          "src/doctor/",
+          "mncs/",
+          "apps/",
+          "applications/",
+          "bin/mncs-doctor"
         ],
         "invocation": {
           "kind": "executable",
-          "path": "target/release/mncs-doctor",
+          "path": "bin/mncs-doctor",
           "fixed_argv": [
-            "remediate"
+            "verify-repair"
           ]
         }
       },
       {
         "contract": "repository-validation",
         "version": "1",
-        "kind": "validation-surface",
+        "kind": "projection-validation",
         "stability": "experimental",
         "effects": [
-          "write"
+          "read"
         ],
         "fingerprint_sources": [
-          "src/health.rs",
-          "src/architecture_knowledge.rs",
-          "mncs/doctor/architecture.mncs",
-          "mncs/doctor_family.mncs",
-          "mncs/doctor/family.backend.json",
-          "src/generated/doctor_version.rs",
-          "src/mncs_runtime.rs",
-          "src/language_knowledge.rs",
-          "src/verify.rs"
+          "src/doctor/",
+          "mncs/",
+          "apps/",
+          "applications/",
+          "bin/mncs-doctor"
         ],
         "invocation": {
           "kind": "executable",
-          "path": "target/release/mncs-doctor",
+          "path": "bin/mncs-doctor",
           "fixed_argv": [
-            "verify"
+            "projection-health"
           ]
         }
       },
@@ -241,108 +191,18 @@
           "read"
         ],
         "fingerprint_sources": [
-          "mncs/doctor/projection.mncs",
-          "src/doctor/projection_cli.mncs",
-          "apps/projection-health.json"
+          "src/doctor/",
+          "mncs/",
+          "apps/",
+          "applications/",
+          "bin/mncs-doctor"
         ],
         "invocation": {
-          "kind": "binary",
-          "name": "mncs-gen10",
+          "kind": "executable",
+          "path": "bin/mncs-doctor",
           "fixed_argv": [
-            "run-app",
-            "apps/projection-health.json",
-            "--library",
-            "../mncs-stdlib/library",
-            "--step-budget",
-            "20000000",
-            "--"
+            "projection-health"
           ]
-        }
-      },
-      {
-        "contract": "compiler-vm-health",
-        "version": "1",
-        "kind": "selected-compiler-runtime-consumer",
-        "stability": "experimental",
-        "effects": [
-          "read"
-        ],
-        "fingerprint_sources": [
-          "tools/compiler_vm.py"
-        ],
-        "invocation": {
-          "kind": "python",
-          "path": "tools/compiler_vm.py",
-          "fixed_argv": [],
-          "toolchains": {
-            "MNCS_COMPILER_CHECKOUT": {
-              "repository": "mncs-compiler",
-              "path": "."
-            },
-            "MNCS_COMPILER_PROBE": {
-              "repository": "mncs-compiler",
-              "path": ".bootstrap/target/release/mncs-compiler-stage0-probe"
-            },
-            "MNCS_VM_CHECKOUT": {
-              "repository": "mncs-vm",
-              "path": "."
-            },
-            "MNCS_VM_BIN": {
-              "repository": "mncs-vm",
-              "path": "target/debug/mncs-vm"
-            },
-            "MNCS_REFERENCE_BIN": {
-              "repository": "mncs-language",
-              "path": "target/release/mncs"
-            },
-            "MNCS_LANGUAGE_ROOT": {
-              "repository": "mncs-language",
-              "path": "."
-            }
-          }
-        }
-      },
-      {
-        "contract": "compiler-vm-reconcile",
-        "version": "1",
-        "kind": "selected-compiler-runtime-reconciler",
-        "stability": "experimental",
-        "effects": [
-          "write"
-        ],
-        "fingerprint_sources": [
-          "tools/compiler_vm.py"
-        ],
-        "invocation": {
-          "kind": "python",
-          "path": "tools/compiler_vm.py",
-          "fixed_argv": [],
-          "toolchains": {
-            "MNCS_COMPILER_CHECKOUT": {
-              "repository": "mncs-compiler",
-              "path": "."
-            },
-            "MNCS_COMPILER_PROBE": {
-              "repository": "mncs-compiler",
-              "path": ".bootstrap/target/release/mncs-compiler-stage0-probe"
-            },
-            "MNCS_VM_CHECKOUT": {
-              "repository": "mncs-vm",
-              "path": "."
-            },
-            "MNCS_VM_BIN": {
-              "repository": "mncs-vm",
-              "path": "target/debug/mncs-vm"
-            },
-            "MNCS_REFERENCE_BIN": {
-              "repository": "mncs-language",
-              "path": "target/release/mncs"
-            },
-            "MNCS_LANGUAGE_ROOT": {
-              "repository": "mncs-language",
-              "path": "."
-            }
-          }
         }
       }
     ],
@@ -405,31 +265,11 @@
           "source": "mncs/doctor/remediate.mncs",
           "kind": "native-import"
         }
-      },
-      {
-        "contract": "canonical-vm-artifact",
-        "envelope": {
-          "op": "any"
-        },
-        "required": false,
-        "evidence_refs": [
-          "tools/compiler_vm.py"
-        ]
-      },
-      {
-        "contract": "vm-runtime",
-        "envelope": {
-          "op": "any"
-        },
-        "required": false,
-        "evidence_refs": [
-          "tools/compiler_vm.py"
-        ]
       }
     ],
     "tests": [
       {
-        "test": "doctor-tests",
+        "test": "orchestrator-repair-tests",
         "covers": [
           "repository-diagnostics",
           "repository-remediation",
@@ -438,71 +278,50 @@
         "obligation": "self",
         "command": {
           "argv": [
-            "mncs-gen10",
-            "test",
-            "tests/native/orchestrator_repair_tests.mncs",
-            "--library",
-            "src",
-            "--library",
-            "../mncs-test/native",
-            "--library",
-            "../mncs-vm/src",
-            "--library",
-            "../mncs-stdlib/library",
-            "--library",
-            "../mncs-debug/src",
-            "--library",
-            "../mncs-environment/src",
+            "bin/mncs-doctor",
+            "orchestrator-repair-tests",
             "--step-budget",
-            "100000000"
+            "100000000",
+            "--format",
+            "json"
           ],
-          "timeout_seconds": 1800
+          "timeout_seconds": 900
         }
       },
       {
-        "test": "doctor-lifecycle",
+        "test": "lifecycle-projection-tests",
         "covers": [
           "projection-health"
         ],
         "obligation": "self",
         "command": {
           "argv": [
-            "mncs-gen10",
-            "test",
-            "tests/native/lifecycle_projection_tests.mncs",
-            "--library",
-            "src",
-            "--library",
-            "../mncs-test/native",
+            "bin/mncs-doctor",
+            "lifecycle-projection-tests",
             "--step-budget",
-            "100000000"
+            "100000000",
+            "--format",
+            "json"
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 900
         }
       },
       {
-        "test": "doctor-projection-cli",
+        "test": "projection-cli-tests",
         "covers": [
           "projection-health"
         ],
         "obligation": "self",
         "command": {
           "argv": [
-            "mncs-gen10",
-            "test",
-            "tests/native/projection_cli_tests.mncs",
-            "--library",
-            "src",
-            "--library",
-            "mncs",
-            "--library",
-            "../mncs-stdlib/library",
-            "--library",
-            "../mncs-test/native",
+            "bin/mncs-doctor",
+            "projection-cli-tests",
             "--step-budget",
-            "100000000"
+            "100000000",
+            "--format",
+            "json"
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 900
         }
       }
     ]

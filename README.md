@@ -8,27 +8,25 @@
 Doctor owns repository discovery, health, drift, migration, and validation; it validates sibling facts without becoming their semantic authority.
 
 ```bash
-mncs-gen10 test tests/native/lifecycle_projection_tests.mncs --library src --library ../mncs-test/native --step-budget 100000000
+bin/mncs-doctor orchestrator-repair-tests --step-budget 100000000 --format json
 ```
 
 ```bash
-mncs-gen10 test tests/native/orchestrator_repair_tests.mncs --library src --library ../mncs-test/native --library ../mncs-vm/src --library ../mncs-stdlib/library --library ../mncs-debug/src --library ../mncs-environment/src --step-budget 100000000
+bin/mncs-doctor lifecycle-projection-tests --step-budget 100000000 --format json
 ```
 
 ```bash
-mncs-gen10 test tests/native/projection_cli_tests.mncs --library src --library mncs --library ../mncs-stdlib/library --library ../mncs-test/native --step-budget 100000000
+bin/mncs-doctor projection-cli-tests --step-budget 100000000 --format json
 ```
 
 Declared capabilities (declarations do not establish execution health):
 
-- `compiler-vm-health/1` — selected-compiler-runtime-consumer (experimental)
-- `compiler-vm-reconcile/1` — selected-compiler-runtime-reconciler (experimental)
 - `family-remediation-plan/1` — native-family-remediation-plan (experimental)
 - `mncs-doctor.provider-artifact-remediation/1` — native-targeted-provider-remediation (experimental)
 - `projection-health/1` — semantic-projection-health-and-targeted-repair (experimental)
-- `repository-diagnostics/1` — health-and-drift-tool (experimental)
-- `repository-remediation/1` — remediation-tool (experimental)
-- `repository-validation/1` — validation-surface (experimental)
+- `repository-diagnostics/1` — projection-diagnosis (experimental)
+- `repository-remediation/1` — repair-evidence-verification (experimental)
+- `repository-validation/1` — projection-validation (experimental)
 
 Semantic sources and ownership: `.mncs/projections.json`.
 <!-- MNCS:generated:end -->
@@ -38,6 +36,12 @@ migration tooling.
 
 > `mncs-language` knows how to repair MNCS source.
 > `mncs-doctor` knows how to repair an MNCS project.
+
+## Native launcher
+
+Install Gen-10 on PATH with sibling Test, Stdlib, Environment, VM and Debug checkouts at the revisions pinned in CI. On Windows prefix the commands above with `mncs-gen10.exe run-launcher`.
+
+Run `bin/mncs-doctor family` for the frozen WASM cases. The `diagnose` and `verify-repair` routes take Gen-10 typed arguments via `--args FILE`. They evaluate supplied projection state and repair evidence without changing files. The retired compiler VM Python providers are unavailable.
 
 ## Historical CLI reference
 
@@ -213,24 +217,22 @@ symlinks, and rolls back partial failures. Details: `docs/SAFETY.md`.
 
 ## Development
 
-Run the three commands under Project entry from the Doctor checkout with
+Run the two commands under Project entry from the Doctor checkout with
 the sibling repositories in place. The first checks lifecycle and projection
 policy. The second exercises the VM through Debug, including malformed
-bytecode, denied repair and compiler pressure. The third checks the projection
-facts protocol. These tests operate on
+bytecode, denied repair and compiler pressure. These tests operate on
 in-memory projection records. They do not repair a checkout or certify
 the installed diagnostics executable.
 
 ## Projection facts provider
 
 Environment invokes the read-only `projection-health/1` contract through
-`apps/projection-health.json`. The manifest binds the Gen-10 launcher with
-the sibling Stdlib library. Each call evaluates fresh facts. Only the compiled
-application is reusable. Control supplies a writable runtime cache outside
-the checkout. For a read-only checkout outside Control, set
-`MNCS_NATIVE_APPLICATION_CACHE_DIR` to a writable runtime cache before invoking
-the provider. Changed sources select a new artifact. A corrupt cache entry
-fails admission without returning a verdict.
+`bin/mncs-doctor projection-health` and `apps/projection-health.json`.
+Every invocation evaluates fresh facts. Only compiled bytecode is reusable.
+Control supplies a writable runtime cache outside the checkout. For a
+read-only checkout outside Control, set `MNCS_NATIVE_APPLICATION_CACHE_DIR`
+to a writable runtime cache. Changes to imported policy select a new artifact.
+Corrupt entries fail admission without returning a verdict.
 The native application accepts exactly `--facts-json` and one bounded JSON
 argument. Use `{"structure":[1,0,0]}` for a known profile with no missing or
 ambiguous paths. Unknown authority with no reported gaps remains unknown.
