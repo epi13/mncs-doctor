@@ -52,11 +52,11 @@ record RepairEvaluation {
 }
 
 fn select_repair_kind(inp: DiagnosisInput) -> (result: u64) {
+    if inp.is_compiler_pressure || inp.is_env_blocker || inp.is_unsupported_cap {
+        return 6;
+    }
     if !inp.failure_observed && !inp.projection_stale_or_unbound && !inp.generated_artifact_missing {
         return 0;
-    }
-    if inp.is_compiler_pressure || inp.is_env_blocker {
-        return 6;
     }
     if inp.projection_stale_or_unbound {
         return 1;
@@ -80,15 +80,7 @@ fn evaluate_diagnosis_and_repair(
     let rkind: u64 = select_repair_kind(inp);
     let det_eligible: bool = rkind >= 1 && rkind <= 5;
 
-    // 1. Healthy: no failure observed.
-    if rkind == 0 {
-        return RepairEvaluation {
-            stage: 12, repair_kind: 0, deterministic_repair_eligible: false,
-            authorized: writable_authorized, applied: false, verified: true, refusal_code: 0
-        };
-    }
-
-    // 2. External blocker or compiler pressure -> route to owning surface (never silently patched).
+    // 1. External blocker or compiler pressure -> route to owning surface (never silently patched).
     if inp.is_env_blocker {
         return RepairEvaluation {
             stage: 5, repair_kind: 6, deterministic_repair_eligible: false,
@@ -105,6 +97,14 @@ fn evaluate_diagnosis_and_repair(
         return RepairEvaluation {
             stage: 7, repair_kind: 6, deterministic_repair_eligible: false,
             authorized: false, applied: false, verified: false, refusal_code: 3
+        };
+    }
+
+    // 2. Healthy: no failure, blocker, or pressure observed.
+    if rkind == 0 {
+        return RepairEvaluation {
+            stage: 12, repair_kind: 0, deterministic_repair_eligible: false,
+            authorized: writable_authorized, applied: false, verified: true, refusal_code: 0
         };
     }
 

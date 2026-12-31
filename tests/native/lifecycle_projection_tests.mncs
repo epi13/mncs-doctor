@@ -30,6 +30,27 @@ test diagnostic_repair_lifecycle_and_projection_health() -> (result: TestResult)
     let r_env: dlife.RepairEvaluation = dlife.evaluate_diagnosis_and_repair(
         dlife.DiagnosisInput { ..base, is_env_blocker: true }, true, true, false, false
     );
+    // 6b. Blockers/pressure with failure_observed=false must NOT short-circuit to Healthy(12)
+    let quiet: dlife.DiagnosisInput = dlife.DiagnosisInput {
+        failure_observed: false, has_deterministic_repro: false, diag_class: 0,
+        is_compiler_pressure: false, is_env_blocker: false, is_unsupported_cap: false,
+        projection_stale_or_unbound: false, generated_artifact_missing: false
+    };
+    let q_env: dlife.RepairEvaluation = dlife.evaluate_diagnosis_and_repair(
+        dlife.DiagnosisInput { ..quiet, is_env_blocker: true }, true, false, false, false
+    );
+    let q_cap: dlife.RepairEvaluation = dlife.evaluate_diagnosis_and_repair(
+        dlife.DiagnosisInput { ..quiet, is_unsupported_cap: true }, true, false, false, false
+    );
+    let q_cp: dlife.RepairEvaluation = dlife.evaluate_diagnosis_and_repair(
+        dlife.DiagnosisInput { ..quiet, is_compiler_pressure: true }, true, false, false, false
+    );
+    let q_healthy: dlife.RepairEvaluation = dlife.evaluate_diagnosis_and_repair(
+        quiet, true, false, false, false
+    );
+    let rk_unsup: u64 = dlife.select_repair_kind(
+        dlife.DiagnosisInput { ..base, is_unsupported_cap: true }
+    );
 
     // 7. Projection health: diagnose & repair `structure-verdict-provider-unbound` (2) -> Healthy(0)
     let p_unbound: dproj.ProjectionState = dproj.ProjectionState {
@@ -54,18 +75,23 @@ test diagnostic_repair_lifecycle_and_projection_health() -> (result: TestResult)
     let stale: dproj.ProjectionRepairOutcome = dproj.verify_projection_repair(p_unbound, true,
         dproj.ProjectionEvidence { ..receipt, after: p_unbound });
 
-    let ok: bool = r_ro.stage == 9 && !r_ro.applied
+    let ok_base: bool = r_ro.stage == 9 && !r_ro.applied
         && !r_unauth.authorized && r_unauth.refusal_code == 2
         && r_failver.stage == 11 && r_failver.applied && !r_failver.verified && r_failver.refusal_code == 4
         && r_ok.stage == 12 && r_ok.applied && r_ok.verified && r_ok.refusal_code == 0
         && r_cp.stage == 7 && !r_cp.deterministic_repair_eligible && r_cp.refusal_code == 3
-        && r_env.stage == 5 && r_env.refusal_code == 5
-        && !pr_den.repaired && pr_den.refusal_code == 2 && pr_den.before_health == 2
+        && r_env.stage == 5 && r_env.refusal_code == 5;
+    let ok_blockers: bool = q_env.stage == 5 && !q_env.verified && q_env.refusal_code == 5
+        && q_cap.stage == 6 && !q_cap.verified && q_cap.refusal_code == 5
+        && q_cp.stage == 7 && !q_cp.verified && q_cp.refusal_code == 3
+        && q_healthy.stage == 12 && q_healthy.verified && q_healthy.refusal_code == 0
+        && rk_unsup == 6;
+    let ok_proj: bool = !pr_den.repaired && pr_den.refusal_code == 2 && pr_den.before_health == 2
         && missing.repaired && !missing.verified_healthy && missing.after_health == 2
         && !moved.verified_healthy && moved.refusal_code == 4
         && !stale.verified_healthy && stale.after_health == 2
         && pr_ok.repaired && pr_ok.verified_healthy && pr_ok.before_health == 2 && pr_ok.after_health == 0
         && pr_ok.after_state.structure_provider_bound && pr_ok.after_state.projection_epoch == 5;
 
-    return from_assertion(equals_bool(true, ok, 96101));
+    return from_assertion(equals_bool(true, ok_base && ok_blockers && ok_proj, 96101));
 }

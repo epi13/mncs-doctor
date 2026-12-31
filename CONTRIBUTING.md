@@ -16,18 +16,17 @@ Never duplicate the parser, resolver, or transition rules here.
 
 ## Workflow
 
-- Rust 1.85+, `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`.
-- Keep CLI handlers thin; core logic goes in the library with unit tests.
-- CLI-visible behavior (commands, flags, exit codes, JSON shape) needs an
-  integration test in `tests/` plus a fixture under `fixtures/` — staged
-  copies only, never mutate committed fixtures.
-- Additive JSON changes only (new optional fields); bump
-  `REPORT_SCHEMA_VERSION` on breaking changes.
-- One logical commit per change; branch `feat/<topic>`; merge to `main`
-  after green CI.
+- **Pure MNCS (Gen-10)**: All maintained implementation and tests live in `.mncs` under `src/doctor/`, `mncs/doctor/`, `applications/`, and `tests/native/`. CI rejects tracked host-language source files (`.rs`, `.py`, `.sh`).
+- Run the native test suites via `bin/mncs-doctor` (with `mncs-gen10` on `PATH` and sibling repositories beside this checkout):
+  - `bin/mncs-doctor orchestrator-repair-tests --step-budget 100000000 --format text`
+  - `bin/mncs-doctor lifecycle-projection-tests --step-budget 100000000 --format text`
+  - `bin/mncs-doctor projection-cli-tests --step-budget 100000000 --format text`
+- For ecosystem orientation and cross-repository relationships, run `mncs-atlas context mncs-doctor`.
+- Keep generated projections (the `MNCS:generated` block in `README.md` and `.mncs/project-view.json`) in sync through `.mncs/projections.json` rather than hand-editing.
+- One logical commit per change; branch from `main`; merge to `main` after green checks.
 
 ## Safety-critical code
 
-`src/transaction.rs`, `src/fix.rs`, `src/migration.rs::apply_plan`:
-changes need tests covering stale bases, conflicts, oscillation,
-idempotence, and permission preservation. When in doubt, refuse.
+`src/doctor/lifecycle.mncs`, `src/doctor/projection_health.mncs`, `src/doctor/orchestrator.mncs`:
+changes need native tests covering stale bases, conflicts, blocker/pressure precedence,
+idempotence, and unauthorized repair refusal. When in doubt, refuse.

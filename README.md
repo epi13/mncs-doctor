@@ -223,10 +223,11 @@ symlinks, and rolls back partial failures. Details: `docs/SAFETY.md`.
 
 ## Development
 
-Run the two commands under Project entry from the Doctor checkout with
-the sibling repositories in place. The first checks lifecycle and projection
-policy. The second exercises the VM through Debug, including malformed
-bytecode, denied repair and compiler pressure. These tests operate on
+Run the three commands under Project entry from the Doctor checkout with
+the sibling repositories in place: `orchestrator-repair-tests` exercises the VM
+through Debug (including malformed bytecode, denied repair, and compiler pressure),
+`lifecycle-projection-tests` checks lifecycle and projection policy, and
+`projection-cli-tests` verifies the projection facts CLI. These tests operate on
 in-memory projection records. They do not repair a checkout or certify
 the installed diagnostics executable.
 
